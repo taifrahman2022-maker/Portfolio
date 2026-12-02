@@ -8,6 +8,10 @@ Official public source: https://www.tu.ac.kr/dormitory/sub06_04.do
 
 The public posts are paraphrased, not copied verbatim. Personal names and room numbers are omitted. The category labels are manually assigned for this prototype and are not university-approved labels. The live Naive Bayes classifier now loads the 14 public-board paraphrases from this CSV together with 25 starter training examples. Synthetic rows are excluded from model training and are used only by the evaluation script. The public sample is small and should not be described as a representative dataset of all Tongmyong University dormitory issues.
 
+## Live application
+
+Try the deployed application: **[Open INNOVEXA Smart Campus](https://team-innovexa.onrender.com)**
+
 # INNOVEXA — Smart Campus Facility and Issue Management System
 
 A capstone prototype for reporting campus maintenance issues, suggesting a category, routing reports to a department, and tracking staff progress.
