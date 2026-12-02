@@ -1,9 +1,10 @@
-import {useEffect, useMemo, useState} from "react";
-import {AlertTriangle, ChevronRight, Copy, Clock3, Image as ImageIcon, KeyRound, LayoutDashboard, ListChecks, LockKeyhole, LogOut, MapPin, RefreshCw, Search, ShieldCheck, Siren, UserPlus, Users, X} from "lucide-react";
+import {useEffect, useMemo, useRef, useState} from "react";
+import {AlertTriangle, Camera, ChevronRight, Copy, Clock3, Image as ImageIcon, KeyRound, LayoutDashboard, ListChecks, LockKeyhole, LogOut, MapPin, RefreshCw, Search, ShieldCheck, Siren, UserPlus, Users, X} from "lucide-react";
 import AdminInsights from "./AdminInsights.jsx";
+import {prepareImage} from "./imageResize.js";
 import {useStaffSession} from "./staffSession.js";
 import {AiTag, CategoryTag, ConfirmDialog, EmptyState, Metric, PriorityBadge, SeverityBadge, SkeletonRows, StatusBadge} from "./components.jsx";
-import {DEPARTMENTS, buildingOf, displayStatus, dueText, overdueOf, targetMap, formatDate, formatDateTime, formatDuration, isOpen, priorityRank, responseTimes, severityOf, timeAgo} from "./ui.js";
+import {CATEGORIES, DEPARTMENT_BY_CATEGORY, DEPARTMENTS, buildingOf, categoryName, displayStatus, dueText, overdueOf, targetMap, formatDate, formatDateTime, formatDuration, isOpen, priorityRank, responseTimes, severityOf, timeAgo} from "./ui.js";
 
 const STATUS_FILTERS = [["open", "All open"], ["Submitted", "Submitted"], ["Assigned", "Assigned"], ["In Progress", "In progress"], ["resolved", "Resolved"], ["all", "All statuses"]];
 const SORTS = [["priority", "Priority, then oldest"], ["oldest", "Oldest first"], ["newest", "Newest first"]];
@@ -34,6 +35,81 @@ function PriorityConfirm({issue, s}) {
       <button className="btn btn-secondary btn-sm" onClick={() => s.confirmPriorityOf(issue.id, value)}>{label}</button>
     </div>
   </div>;
+}
+
+/** Staff fix a misrouted report: pick the right category; the department follows. */
+function RerouteControl({issue, s}) {
+  const [open, setOpen] = useState(false);
+  const [category, setCategory] = useState(issue.category === "Other" ? "Facility" : "Other");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const changes = issue.ai_analysis?.routing_changes || [];
+  const options = CATEGORIES.filter(c => c !== issue.category);
+  async function move() {
+    setBusy(true);
+    const ok = await s.rerouteOf(issue.id, category, reason.trim());
+    setBusy(false);
+    if (ok) { setOpen(false); setReason(""); }
+  }
+  return <div className="reroute">
+    {changes.length > 0 && <ul className="reroute-log">{changes.map((c, k) => (
+      <li key={k}>Moved from {c.from_department} to {c.to_department} by {c.by}, {formatDateTime(c.at)}{c.reason ? `: ${c.reason}` : ""}</li>))}</ul>}
+    {!open
+      ? <button className="btn btn-ghost btn-sm" onClick={() => setOpen(true)}>Wrong team? Move this report</button>
+      : <div className="reroute-form">
+          <div className="inline-form">
+            <label className="inline-select">Correct category<select value={category} onChange={e => setCategory(e.target.value)}>{options.map(c => <option key={c} value={c}>{categoryName(c)}</option>)}</select></label>
+          </div>
+          <label className="field-label">Reason (optional)<input value={reason} maxLength={200} onChange={e => setReason(e.target.value)} placeholder="e.g. Water leak, not electrical"/></label>
+          <p className="muted">It will go to <strong>{DEPARTMENT_BY_CATEGORY[category]}</strong>{s.user?.role !== "admin" && DEPARTMENT_BY_CATEGORY[category] !== s.user?.department ? " and leave your list" : ""}. The current assignment is cleared.</p>
+          <div className="inline-form">
+            <button className="btn btn-primary btn-sm" disabled={busy} onClick={move}>{busy ? "Moving…" : `Move to ${DEPARTMENT_BY_CATEGORY[category]}`}</button>
+            <button className="btn btn-secondary btn-sm" onClick={() => setOpen(false)}>Cancel</button>
+          </div>
+        </div>}
+  </div>;
+}
+
+/** Admins hide a test or spam report from every list and statistic. Nothing is deleted. */
+function HideControl({issue, s}) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (s.user?.role !== "admin") return null;
+  async function hide() {
+    setBusy(true);
+    const ok = await s.setHiddenOf(issue.id, true, reason.trim());
+    setBusy(false);
+    if (ok) { setOpen(false); setReason(""); }
+  }
+  return <div className="reroute">
+    {!open
+      ? <button className="btn btn-ghost btn-sm" onClick={() => setOpen(true)}>Test or spam? Hide this report</button>
+      : <div className="reroute-form">
+          <label className="field-label">Reason (optional)<input value={reason} maxLength={200} onChange={e => setReason(e.target.value)} placeholder="e.g. Test report"/></label>
+          <p className="muted">The report disappears from public and staff lists, statistics and alerts. It is not deleted: the reporter can still track it, and you can show it again from Hidden reports.</p>
+          <div className="inline-form">
+            <button className="btn btn-primary btn-sm" disabled={busy} onClick={hide}>{busy ? "Hiding…" : "Hide report"}</button>
+            <button className="btn btn-secondary btn-sm" onClick={() => setOpen(false)}>Cancel</button>
+          </div>
+        </div>}
+  </div>;
+}
+
+/** Admins: hidden test or spam reports, with a way to bring each back. */
+function HiddenReports({s}) {
+  const items = s.hiddenIssues || [];
+  if (!items.length) return null;
+  return <section className="panel">
+    <div className="panel-head"><div><h2>Hidden reports</h2><p>Test or spam reports kept out of lists and statistics. Nothing was deleted.</p></div></div>
+    <ul className="hidden-list">{items.map(i => {
+      const last = (i.ai_analysis?.visibility_changes || []).slice(-1)[0];
+      return <li key={i.id}>
+        <div><strong>#{i.id} {i.title}</strong><span>{i.department}{last ? `. Hidden by ${last.by}, ${formatDateTime(last.at)}${last.reason ? `: ${last.reason}` : ""}` : ""}</span></div>
+        <button className="btn btn-secondary btn-sm" onClick={() => s.setHiddenOf(i.id, false)}>Show again</button>
+      </li>;
+    })}</ul>
+  </section>;
 }
 
 /** An unreviewed possible duplicate (feature 7). */
@@ -78,6 +154,30 @@ function SignIn({s}) {
   </section>;
 }
 
+/** Optional photo of the finished repair. The reporter sees it next to their own photo. */
+function RepairPhoto({value, onChange}) {
+  const camera = useRef(null), file = useRef(null);
+  const [error, setError] = useState("");
+  async function pick(f) {
+    if (!f) return;
+    setError("");
+    try { onChange(await prepareImage(f)); } catch (err) { setError(err.message); }
+  }
+  return <div className="repair-photo">
+    <span className="field-label">Photo of the repair <span className="optional">optional</span></span>
+    {value
+      ? <div className="repair-preview"><img src={value} alt="Photo of the finished repair"/><button type="button" className="btn btn-secondary btn-sm" onClick={() => onChange(null)}><X size={14}/>Remove photo</button></div>
+      : <div className="repair-actions">
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => camera.current?.click()}><Camera size={14}/>Take photo</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => file.current?.click()}><ImageIcon size={14}/>Choose file</button>
+        </div>}
+    <input ref={camera} className="visually-hidden" type="file" accept="image/*" capture="environment" tabIndex={-1} aria-label="Take a photo of the repair" onChange={e => { pick(e.target.files?.[0]); e.target.value = ""; }}/>
+    <input ref={file} className="visually-hidden" type="file" accept="image/*" tabIndex={-1} aria-label="Choose a photo of the repair" onChange={e => { pick(e.target.files?.[0]); e.target.value = ""; }}/>
+    {error && <p className="inline-error" role="alert">{error}</p>}
+    <p className="field-hint">The reporter sees it next to their own photo, as before and after.</p>
+  </div>;
+}
+
 function TaskDrawer({issue, s, onClose, onResolve}) {
   const user = s.user;
   useEffect(() => { s.loadHistory(issue.id); }, [issue.id]);
@@ -103,9 +203,13 @@ function TaskDrawer({issue, s, onClose, onResolve}) {
           <div><dt>Submitted</dt><dd>{formatDateTime(issue.created_at)}</dd></div>
           <div><dt>Assigned</dt><dd>{issue.assigned_staff_id ? (issue.assigned_staff_id === user.id ? "You" : s.staffUsers.find(m => m.id === issue.assigned_staff_id)?.full_name || `Staff #${issue.assigned_staff_id}`) : "Unassigned"}</dd></div>
         </dl>
+        {isOpen(issue) || issue.ai_analysis?.routing_changes ? <RerouteControl key={`${issue.id}-${issue.category}`} issue={issue} s={s}/> : null}
+        <HideControl key={`hide-${issue.id}`} issue={issue} s={s}/>
         <h3 className="section-title">Description</h3>
         <p className="prose">{issue.description}</p>
         {issue.resolution_note && <><h3 className="section-title">Resolution note</h3><p className="prose">{issue.resolution_note}</p></>}
+        {issue.resolution_image && <><h3 className="section-title">Repair photo</h3><img className="drawer-photo" src={issue.resolution_image} alt="Photo of the finished repair"/></>}
+        {issue.me_too > 0 && <p className="me-too-line">{issue.me_too === 1 ? "1 other person also reported seeing this." : `${issue.me_too} other people also reported seeing this.`}</p>}
         <h3 className="section-title">Safety triage</h3>
         <p className="muted">Severity score {issue.risk_score ?? 0} of 10, from safety keywords{ai?.image?.hazard ? " and the photo" : ""}.</p>
         {issue.risk_reasons?.length > 0 ? <ul className="reason-list">{issue.risk_reasons.map(r => <li key={r}>{r}</li>)}</ul> : <p className="muted">No safety keywords found.</p>}
@@ -140,7 +244,7 @@ function TaskList({s, scope, title, sub}) {
   const escalatedIds = new Set((s.escalations || []).filter(e => !e.acknowledged_at).map(e => e.issue_id));
   const user = s.user;
   const [query, setQuery] = useState(""), [status, setStatus] = useState("open"), [priority, setPriority] = useState("All"), [dept, setDept] = useState("All"), [sort, setSort] = useState("priority");
-  const [detail, setDetail] = useState(null), [confirm, setConfirm] = useState(null), [note, setNote] = useState("");
+  const [detail, setDetail] = useState(null), [confirm, setConfirm] = useState(null), [note, setNote] = useState(""), [repairPhoto, setRepairPhoto] = useState(null);
   const tasks = useMemo(() => s.staffIssues
     .filter(i => scope !== "assigned" || i.assigned_staff_id === user.id)
     .filter(i => status === "all" || (status === "open" ? isOpen(i) : status === "resolved" ? !isOpen(i) : displayStatus(i) === status))
@@ -188,12 +292,13 @@ function TaskList({s, scope, title, sub}) {
     </table></div>}
     {current && <TaskDrawer issue={current} s={s} onClose={() => setDetail(null)} onResolve={setConfirm}/>}
     {confirm && <ConfirmDialog title={`Mark report #${confirm.id} as resolved?`} confirmLabel="Mark resolved" onCancel={() => setConfirm(null)}
-      onConfirm={() => s.changeStatus(confirm.id, "Resolved", note.trim() || undefined).then(ok => { if (ok) { setConfirm(null); setNote(""); } })}>
+      onConfirm={() => s.changeStatus(confirm.id, "Resolved", note.trim() || undefined, repairPhoto || undefined).then(ok => { if (ok) { setConfirm(null); setNote(""); setRepairPhoto(null); } })}>
       <p><strong>{confirm.title}</strong></p>
       <p className="muted">The reporter sees this status on their tracking page. If the photo showed a hazard, confirm it is safe first.</p>
       <label className="field">Resolution note (optional)
         <textarea rows="3" maxLength="2000" value={note} onChange={e => setNote(e.target.value)} placeholder="What was repaired or replaced?"/>
       </label>
+      <RepairPhoto value={repairPhoto} onChange={setRepairPhoto}/>
     </ConfirmDialog>}
   </section>;
 }
@@ -327,6 +432,7 @@ export default function Staff({issues, live, onUpdate, session, section, onSecti
     {view === "dashboard" && <StaffDashboard s={s} onOpen={go}/>}
     {view === "assigned" && <TaskList s={s} scope="assigned" title="Assigned to you" sub="Open reports an administrator assigned to you."/>}
     {(view === "tasks" || view === "reports") && <TaskList s={s} scope="all" title={isAdmin ? "All reports" : "Department tasks"} sub={isAdmin ? "Every report on campus. Assign, start and resolve from here." : `Reports routed to ${user.department}.`}/>}
+    {(view === "tasks" || view === "reports") && isAdmin && <HiddenReports s={s}/>}
     {["overview", "analytics", "recurring", "escalations"].includes(view) && <AdminInsights section={view} issues={s.staffIssues} timings={s.timings} s={s} onOpen={go}/>}
     {view === "team" && <Team s={s}/>}
     {view === "account" && <Account s={s}/>}

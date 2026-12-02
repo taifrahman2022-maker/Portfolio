@@ -3,7 +3,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Category = Literal["Facility", "Electrical", "Plumbing", "HVAC", "IT", "Cleaning", "Safety", "Other"]
-HazardKey = Literal["exposed_wiring", "water_pooling", "structural_crack", "broken_glass"]
+HazardKey = Literal["fire_smoke", "flooding", "earthquake_damage", "landslide", "storm_damage", "snow_ice", "gas_chemical", "exposed_wiring", "electrical_burn", "water_electrical", "collapse", "blocked_exit", "fire_equipment", "structural_crack", "falling_object", "construction_hazard", "sharps_biohazard", "vehicle_accident", "water_pooling", "broken_glass", "fall_hazard", "mould"]
 Priority = Literal["Low", "Medium", "High"]
 Status = Literal["Submitted", "In Progress", "Resolved", "Closed"]
 StaffRole = Literal["admin", "staff"]
@@ -15,6 +15,10 @@ class ImageHazard(BaseModel):
     label: str = Field(max_length=80)
     score: float = Field(ge=0, le=1)
     risk_points: int = Field(default=0, ge=0, le=5)
+    type: str | None = Field(default=None, max_length=20)
+    emergency: bool = False
+    # Where the hazard is in the photo: [ymin, xmin, ymax, xmax], 0-1000. Shown as a tag on the photo.
+    box: list[int] | None = Field(default=None, min_length=4, max_length=4)
 
 
 class ImageAnalysis(BaseModel):
@@ -28,10 +32,12 @@ class ImageAnalysis(BaseModel):
     score: float = Field(ge=0, le=1)
     category_scores: dict[Category, float] | None = None
     hazard: ImageHazard | None = None
+    other_hazards: list[ImageHazard] | None = None
     needs_more_info: bool = False
     suggested_title: str | None = Field(default=None, max_length=120)
     suggested_description: str | None = Field(default=None, max_length=600)
     model: str | None = Field(default=None, max_length=120)
+    issue_box: list[int] | None = Field(default=None, min_length=4, max_length=4)
 
 
 class IssueCreate(BaseModel):
@@ -63,6 +69,31 @@ class IssueStatusUpdate(BaseModel):
     status: Status
     # Optional work note saved with the update (for example, what was repaired).
     resolution_note: str | None = Field(default=None, max_length=2000)
+    # Optional photo of the finished repair, shown to the reporter next to their own photo.
+    resolution_image: str | None = Field(default=None, max_length=2_800_000)
+
+
+class MeTooRequest(BaseModel):
+    """"Me too" from a student who sees the same problem. The device id is random and anonymous."""
+    device_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+class MeTooRead(BaseModel):
+    count: int
+    joined: bool
+    priority: str
+class IssueCategoryUpdate(BaseModel):
+    """Staff correct a report's category; the department follows from it."""
+    category: Category
+    reason: str | None = Field(default=None, max_length=200)
+
+
+class IssueVisibilityUpdate(BaseModel):
+    """Admins hide a test or spam report (or show it again). Nothing is deleted."""
+    hidden: bool
+    reason: str | None = Field(default=None, max_length=200)
+
+
 class PriorityConfirm(BaseModel):
     priority: Priority
 class DuplicateReview(BaseModel):
@@ -158,6 +189,7 @@ class IssueRead(BaseModel):
     equipment: str | None = None
     resolution_note: str | None = None
     ai_analysis: dict | None = None
+    is_hidden: bool = False
     created_at: datetime
 class IssuePublicRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -168,6 +200,7 @@ class IssuePublicRead(BaseModel):
     status: str
     department: str | None = None
     created_at: datetime
+    me_too: int = 0
 class IssueStatusHistoryRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
@@ -190,3 +223,23 @@ class IssueTrackingRead(BaseModel):
     department: str | None = None
     created_at: datetime
     history: list[IssueTrackingEventRead] = Field(default_factory=list)
+    # Parcel-style tracking: who has it, when similar reports were usually fixed, before and after photos.
+    assigned: bool = False
+    me_too: int = 0
+    expected_hours: float | None = None
+    expected_basis: str | None = None
+    photo: str | None = None
+    resolution_image: str | None = None
+
+
+class CampusBuildingRead(BaseModel):
+    id: int
+    open: int
+    in_progress: int
+    high: int
+    categories: dict[str, int]
+
+
+class CampusMapRead(BaseModel):
+    buildings: list[CampusBuildingRead]
+    other_open: int

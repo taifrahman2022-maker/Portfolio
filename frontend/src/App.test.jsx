@@ -5,8 +5,8 @@ import {cleanup, render, screen, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "./App.jsx";
 import * as api from "./api.js";
-vi.mock("./api.js", () => ({getIssues: vi.fn(), postIssue: vi.fn(), patchStatus: vi.fn(), getStaffSetupStatus: vi.fn(), loginStaff: vi.fn(), bootstrapStaffAdmin: vi.fn(), getStaffIssues: vi.fn(), getStaffUsers: vi.fn(), createStaffUser: vi.fn(), assignIssue: vi.fn(), getIssueHistory: vi.fn(), getIssueTracking: vi.fn(), classifyImage: vi.fn(), getResponseTimes: vi.fn(), reviewDuplicate: vi.fn(), getResponseTargets: vi.fn(), updateResponseTargets: vi.fn(), getEscalations: vi.fn(), acknowledgeEscalation: vi.fn(), runEscalationCheck: vi.fn(), confirmPriority: vi.fn(), getPriorityModel: vi.fn(), retrainPriorityModel: vi.fn(), changeStaffPassword: vi.fn(), setStaffActive: vi.fn(), resetStaffPassword: vi.fn()}));
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+vi.mock("./api.js", () => ({API_BASE: "http://api.test", getIssues: vi.fn(), postIssue: vi.fn(), patchStatus: vi.fn(), getStaffSetupStatus: vi.fn(), loginStaff: vi.fn(), bootstrapStaffAdmin: vi.fn(), getStaffIssues: vi.fn(), getStaffUsers: vi.fn(), createStaffUser: vi.fn(), assignIssue: vi.fn(), getIssueHistory: vi.fn(), rerouteIssue: vi.fn(), getHiddenIssues: vi.fn(() => Promise.resolve([])), setIssueHidden: vi.fn(), getIssueTracking: vi.fn(), classifyImage: vi.fn(), getResponseTimes: vi.fn(), reviewDuplicate: vi.fn(), getResponseTargets: vi.fn(), updateResponseTargets: vi.fn(), getEscalations: vi.fn(), acknowledgeEscalation: vi.fn(), runEscalationCheck: vi.fn(), confirmPriority: vi.fn(), getPriorityModel: vi.fn(), retrainPriorityModel: vi.fn(), changeStaffPassword: vi.fn(), setStaffActive: vi.fn(), resetStaffPassword: vi.fn(), getCampusMap: vi.fn(() => Promise.resolve({buildings: [], other_open: 0})), sendMeToo: vi.fn(), patchStatusWithPhoto: vi.fn()}));
+afterEach(() => {sessionStorage.clear(); cleanup(); vi.clearAllMocks(); });
 const records = [
  {id:1,title:"Broken classroom light",description:"Light is not working",category:"Electrical",priority:"Medium",status:"Submitted",location:"Room 101",department:"Electrical Maintenance",created_at:"2026-01-01T00:00:00Z"},
  {id:2,title:"Leaking tap",description:"Water under sink",category:"Plumbing",priority:"Low",status:"Resolved",location:"Room 202",department:"Plumbing Maintenance",created_at:"2026-01-02T00:00:00Z"}
@@ -43,7 +43,7 @@ describe("student issue interface", () => {
   const user=userEvent.setup(); render(<App/>);
   await user.click(await screen.findByRole("button",{name:/report issue/i}));
   await user.type(screen.getByLabelText("Building"),"Library");
-  await user.upload(screen.getByLabelText(/attach a photo/i), new File([new Uint8Array([137,80,78,71,13,10,26,10])],"ac.png",{type:"image/png"}));
+  await user.upload(screen.getByLabelText("Choose photo file"), new File([new Uint8Array([137,80,78,71,13,10,26,10])],"ac.png",{type:"image/png"}));
   expect(await screen.findByText(/AI suggests HVAC/)).toBeInTheDocument();
   expect(screen.getByLabelText("Issue title")).toHaveValue("Heating or air-conditioning problem");
   expect(screen.getByLabelText("Issue title")).not.toBeRequired();
@@ -58,7 +58,7 @@ describe("student issue interface", () => {
   api.classifyImage.mockResolvedValue({category:"Other",score:0.2,needs_more_info:true,message:"The photo is not clear enough to identify the problem. Please add a short title and description."});
   const user=userEvent.setup(); render(<App/>);
   await user.click(await screen.findByRole("button",{name:/report issue/i}));
-  await user.upload(screen.getByLabelText(/attach a photo/i), new File([new Uint8Array([137,80,78,71,13,10,26,10])],"blur.png",{type:"image/png"}));
+  await user.upload(screen.getByLabelText("Choose photo file"), new File([new Uint8Array([137,80,78,71,13,10,26,10])],"blur.png",{type:"image/png"}));
   expect(await screen.findByText(/not clear enough/)).toBeInTheDocument();
   expect(screen.getByLabelText("Issue title")).toBeRequired();
   expect(screen.getByLabelText("Issue title")).toHaveValue("");

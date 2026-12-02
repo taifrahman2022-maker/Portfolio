@@ -7,7 +7,7 @@ All models live in `backend/app/`. Every AI result is a suggestion that staff re
 |---|---|---|
 | Text classification (Naive Bayes) | In use | `services.py` |
 | Multimodal image + text classification, photo-only reports | In use | `image_recognition.py`, `services.choose_category` |
-| Hazard detection and severity (zero-shot CLIP) | In use, confirmed by staff | `image_recognition.py` |
+| Hazard detection and severity (zero-shot vision-language model) | In use, confirmed by staff | `image_recognition.py` |
 | Priority prediction (Random Forest) | In use; learns from resolution history and staff-confirmed priorities | `priority_model.py`, `history.py` |
 | Duplicate-ticket detection | In use, flags for staff review | `duplicates.py` |
 
@@ -62,11 +62,24 @@ The model's most common error is predicting Low for a Medium report.
 
 **Limitation:** these checks are hand-made examples, not real campus data. Check the thresholds on real reports and photos, and count false flags from the staff reviews (`review.decision`), before claiming performance.
 
-## Calibrating photo analysis on real campus photos
+## Photo analysis (features 1 and 6)
 
-The thresholds in `image_recognition.py` were set by judgement, not measured. To measure and tune them:
+**Model:** a vision-language model used zero-shot (no training on campus photos), tried in this order:
 
-1. Take 10–20 photos on campus: a few of each common problem (leaks, broken lights, damaged furniture, air conditioners, computers), a few with a visible hazard (exposed wiring, water on the floor, cracks, broken glass), and two or three unclear or unrelated photos.
+1. Google Gemini, if `GEMINI_API_KEY` is set (a free key from Google AI Studio works): `gemini-3.5-flash-lite`, `gemini-3.8-flash`, `gemini-3.1-flash-lite`, then `gemini-3.5-flash`. Override with `GEMINI_MODELS` (comma-separated). Google closes older models to new accounts; if the log shows a 404 "no longer available", update this list to the model Google names in the message. On the free tier Google may use the requests to improve its products, so do not send private photos.
+2. Hugging Face Inference Providers, if `HF_TOKEN` is set: `google/gemma-4-26B-A4B-it`, then `Qwen/Qwen3-VL-8B-Instruct`. Override with `HF_VISION_MODELS`. These use the account's Inference Providers credits; a free account gets only a small monthly amount, and once it is used up every request fails with HTTP 402.
+
+Photos are resized to at most 1024 px before sending. If every model fails, the API log line "Image recognition failed" lists each model's reason (keys redacted).
+
+**Why not CLIP any more:** the app first used CLIP (`openai/clip-vit-large-patch14`). Hugging Face stopped hosting CLIP and every other zero-shot image-classification model on its inference providers, so every photo request failed with "Image recognition is temporarily unavailable". The CLIP code is kept and can be switched back on with `IMAGE_ANALYSIS_BACKEND=clip` if a self-hosted CLIP endpoint is available.
+
+**How it works:** the prompt lists the fixed categories and 22 hazards. Natural: fire or smoke (including wildfire), flooding, earthquake damage, landslide/rockfall/sinkhole, storm or wind damage, snow or ice. Man-made: gas or chemical hazard, exposed wiring, sparking or burnt electrical equipment, water near electrical equipment, collapsed ceiling/wall/floor, blocked emergency exit, missing or damaged fire safety equipment, structural crack, object that could fall, unguarded hole or construction hazard, needles or biohazard waste, vehicle accident, water pooling, broken glass, trip or fall hazard, mould or damp. The model may list up to three visible hazards; the most dangerous one adds risk points and sets the suggested severity (High for 5 points, otherwise Medium), and the others are recorded for staff. Fire, flooding, earthquake damage, landslide, gas or chemical, and collapse are marked as emergencies: the reporter is told to call 119 or campus security first. Written descriptions are checked against matching keyword rules in `services.assess_safety_risk`. The model must reply in JSON with one category, a match level (`strong`, `possible` or `unclear`), up to two alternatives, at most one visible hazard, and a short description of what it sees. Labels outside the lists are ignored. `unclear`, `Other` or an invalid answer asks the reporter for a description instead of guessing, unless a hazard is visible, in which case the report is routed by the hazard.
+
+**Numbers:** the model gives a match level, not a probability. For combining photo and text, `strong` counts as 0.8, `possible` as 0.55 and alternatives as 0.15 and 0.1. These are fixed design weights, not measured accuracy, and the app never shows them as percentages.
+
+## Measuring photo analysis on real campus photos
+
+1. Take 10–20 photos on campus: a few of each common problem (leaks, broken lights, damaged furniture, air conditioners, computers), a few with a visible hazard, and two or three unclear or unrelated photos.
 2. Put them in one folder with a `labels.csv`:
    ```
    file,category,hazard
@@ -74,7 +87,7 @@ The thresholds in `image_recognition.py` were set by judgement, not measured. To
    broken_socket_eng.jpg,Electrical,exposed_wiring
    blurry_hallway.jpg,Other,none
    ```
-3. From `backend/`, run `HF_TOKEN=... python scripts/calibrate_photos.py path/to/folder`.
-4. Read `calibration_report.md` in the folder. Set the three recommended values as environment variables on the Render API service: `IMAGE_CATEGORY_MIN_SCORE`, `IMAGE_CATEGORY_MIN_MARGIN` and `IMAGE_HAZARD_MIN_SCORE`.
+3. From `backend/`, run `HF_TOKEN=... python scripts/evaluate_photos.py path/to/folder`.
+4. Read `photo_evaluation.md` in the folder: how many photos got an answer, how many categories were right, and hazards found, falsely flagged or missed. Report the results with the photo count; with 10–20 photos they are rough estimates.
 
-The script replays the app's own decision rules over a grid of thresholds (`app/calibration.py`, tested in `tests/test_calibration.py`). It recommends the most accurate category settings that still answer for at least 60% of photos, taking the stricter settings when several tie, and the hazard threshold with the best F1. Raw scores are cached in `scores.json`, so re-running costs no model calls. Nothing is written to the database. Report the results with the photo count: with 10–20 photos they are rough estimates.
+`scripts/calibrate_photos.py` is the older threshold-tuning tool for the CLIP backend only.

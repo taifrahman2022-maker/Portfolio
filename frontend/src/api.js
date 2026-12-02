@@ -30,14 +30,23 @@ async function request(path, options = {}) {
       },
     });
   } catch (err) {
-    if (err?.name === "AbortError") throw new Error("The server took too long to respond. Please try again.");
-    throw err;
+    const error = new Error(err?.name === "AbortError"
+      ? "The server took too long to respond. Please try again."
+      : "Cannot reach the campus server. Check your internet connection and try again.");
+    error.network = true; // no answer from the server (offline, asleep or blocked)
+    throw error;
   } finally {
     clearTimeout(timer);
   }
-  if (!response.ok) throw new Error(errorMessage(await response.text(), response.status));
+  if (!response.ok) {
+    const error = new Error(errorMessage(await response.text(), response.status));
+    error.status = response.status; // the server answered, so its message is meaningful
+    throw error;
+  }
   return response.json();
 }
+
+export const API_BASE = BASE;
 export const getIssues = () => request("/issues");
 export const postIssue = (issue) => request("/issues", {method:"POST",body:JSON.stringify(issue)});
 export const classifyImage = (image_data) => request("/issues/image-classification", {method:"POST",body:JSON.stringify({image_data})});
@@ -61,7 +70,14 @@ export const updateResponseTargets = (targets,token) => request("/issues/respons
 export const getEscalations = token => request("/issues/escalations",{token});
 export const acknowledgeEscalation = (id,token) => request(`/issues/escalations/${id}/acknowledge`,{method:"POST",token});
 export const runEscalationCheck = token => request("/issues/escalations/check",{method:"POST",token});
+export const rerouteIssue = (id,category,reason,token) => request(`/issues/${id}/category`,{method:"PATCH",token,body:JSON.stringify({category,reason:reason||null})});
+export const getHiddenIssues = token => request("/issues/hidden",{token});
+export const setIssueHidden = (id,hidden,reason,token) => request(`/issues/${id}/visibility`,{method:"PATCH",token,body:JSON.stringify({hidden,reason:reason||null})});
 export const confirmPriority = (id,priority,token) => request(`/issues/${id}/priority`,{method:"PATCH",token,body:JSON.stringify({priority})});
 export const getPriorityModel = token => request("/issues/priority-model",{token});
 export const retrainPriorityModel = token => request("/issues/priority-model/retrain",{method:"POST",token});
 export const getResponseTimes = (token) => request("/issues/analytics/response-times",{token});
+export const getCampusMap = () => request("/issues/campus-map");
+export const sendMeToo = (id, device_id) => request(`/issues/${id}/me-too`, {method:"POST", body:JSON.stringify({device_id})});
+// The repair photo is optional and only sent when given.
+export const patchStatusWithPhoto = (id,status,token,resolution_note,resolution_image) => request(`/issues/${id}/status`,{method:"PATCH",token,body:JSON.stringify({status,...(resolution_note!==undefined?{resolution_note}:{}),...(resolution_image?{resolution_image}:{})})});

@@ -94,7 +94,7 @@ class IssueApiTests(unittest.TestCase):
         self.assertNotIn("description",item);self.assertNotIn("location",item);self.assertNotIn("image_data",item)
     def test_image_classification_validation_and_provider_error(self):
         invalid=self.client.post("/issues",json=self.payload(image_data="not-an-image"));self.assertEqual(invalid.status_code,422)
-        with patch.dict(os.environ,{"HF_TOKEN":""}):
+        with patch.dict(os.environ,{"HF_TOKEN":"","GEMINI_API_KEY":""}):
             response=self.client.post("/issues/image-classification",json={"image_data":"data:image/png;base64,iVBORw0KGgo="})
         self.assertEqual(response.status_code,503)
     def test_high_risk_report_cannot_be_downgraded(self):
@@ -106,8 +106,8 @@ class IssueApiTests(unittest.TestCase):
 
 
     def test_image_classification_rejects_invalid_image_before_provider_call(self):
-        with patch.dict(os.environ, {"HF_TOKEN": "test-token"}):
-            with patch("app.routes.classify_campus_image") as classify:
+        with patch.dict(os.environ, {"HF_TOKEN": "test-token", "GEMINI_API_KEY": ""}):
+            with patch("app.routes.analyse_photo") as classify:
                 response = self.client.post(
                     "/issues/image-classification",
                     json={"image_data": "data:image/png;base64,not-a-real-png"},
@@ -115,11 +115,11 @@ class IssueApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 422)
         classify.assert_not_called()
 
-    def test_image_classification_uses_configured_model(self):
+    def test_image_classification_passes_image_and_type(self):
         image_data = "data:image/png;base64,iVBORw0KGgo="
-        with patch.dict(os.environ, {"HF_TOKEN": "test-token", "HF_IMAGE_MODEL": "custom/test-model"}):
+        with patch.dict(os.environ, {"HF_TOKEN": "test-token", "GEMINI_API_KEY": ""}):
             with patch(
-                "app.routes.classify_campus_image",
+                "app.routes.analyse_photo",
                 return_value={"category": "Electrical", "score": 0.91, "model": "custom/test-model"},
             ) as classify:
                 response = self.client.post(
@@ -127,13 +127,13 @@ class IssueApiTests(unittest.TestCase):
                     json={"image_data": image_data},
                 )
         self.assertEqual(response.status_code, 200)
-        classify.assert_called_once_with(bytes.fromhex("89504e470d0a1a0a"), "test-token", "custom/test-model")
+        classify.assert_called_once_with(bytes.fromhex("89504e470d0a1a0a"), "test-token", "image/png", gemini_key="")
 
     def test_image_provider_failure_returns_safe_fallback_message(self):
         secret = "hf-test-secret-must-not-leak"
         with patch.dict(os.environ, {"HF_TOKEN": secret}):
             with patch(
-                "app.routes.classify_campus_image",
+                "app.routes.analyse_photo",
                 side_effect=RuntimeError(f"provider failed with token {secret}"),
             ):
                 response = self.client.post(
@@ -143,6 +143,25 @@ class IssueApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 502)
         self.assertIn("choose a category manually", response.json()["detail"])
         self.assertNotIn(secret, response.text)
+
+    def test_gemini_key_alone_enables_photo_analysis_and_is_hidden_in_logs(self):
+        secret = "AIza-test-secret"
+        with patch.dict(os.environ, {"HF_TOKEN": "", "GEMINI_API_KEY": secret}):
+            with patch("app.routes.analyse_photo", side_effect=RuntimeError(f"bad key {secret}")) as classify:
+                with self.assertLogs("app.routes", level="WARNING") as logs:
+                    response = self.client.post("/issues/image-classification", json={"image_data": "data:image/png;base64,iVBORw0KGgo="})
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(classify.call_args.kwargs["gemini_key"], secret)
+        self.assertFalse(any(secret in line for line in logs.output))
+
+    def test_image_provider_failure_log_hides_token(self):
+        secret = "hf-test-secret-must-not-leak"
+        with patch.dict(os.environ, {"HF_TOKEN": secret}):
+            with patch("app.routes.analyse_photo", side_effect=RuntimeError(f"bad token {secret}")):
+                with self.assertLogs("app.routes", level="WARNING") as logs:
+                    self.client.post("/issues/image-classification", json={"image_data": "data:image/png;base64,iVBORw0KGgo="})
+        self.assertTrue(any("Image recognition failed" in line for line in logs.output))
+        self.assertFalse(any(secret in line for line in logs.output))
 
     PNG = "data:image/png;base64,iVBORw0KGgo="
 
@@ -267,6 +286,60 @@ class IssueApiTests(unittest.TestCase):
         self.assertEqual((medium["start_within_minutes"], medium["auto_escalate"]), (60, True))
         bad = self.client.patch("/issues/response-targets", json={"targets": [{"priority": "High", "start_within_minutes": 600, "resolve_within_minutes": 60, "auto_escalate": True}]}, headers=headers)
         self.assertEqual(bad.status_code, 422)
+
+    def test_staff_can_move_a_misrouted_report_to_the_right_department(self):
+        admin_token=self.admin()["access_token"];electrician=self.add_staff(admin_token)
+        plumber=self.add_staff(admin_token,email="plumber@campus.test",department="Plumbing Maintenance")
+        issue=self.client.post("/issues",json=self.payload(title="Water leak",description="Water is leaking under the sink.",category="Electrical")).json()
+        self.assertEqual(issue["department"],"Electrical Maintenance")
+        self.client.patch(f"/issues/{issue['id']}/assignment",headers={"Authorization":"Bearer "+admin_token},json={"staff_user_id":electrician["id"]})
+        e_token=self.client.post("/issues/staff/login",json={"email":"tech@campus.test","password":"secure-staff-password"}).json()["access_token"]
+        p_token=self.client.post("/issues/staff/login",json={"email":"plumber@campus.test","password":"secure-staff-password"}).json()["access_token"]
+        # Another department cannot move it
+        denied=self.client.patch(f"/issues/{issue['id']}/category",headers={"Authorization":"Bearer "+p_token},json={"category":"Plumbing"})
+        self.assertEqual(denied.status_code,403)
+        # Its current department can
+        moved=self.client.patch(f"/issues/{issue['id']}/category",headers={"Authorization":"Bearer "+e_token},json={"category":"Plumbing","reason":"Water leak, not electrical"})
+        self.assertEqual(moved.status_code,200,moved.text)
+        body=moved.json()
+        self.assertEqual((body["category"],body["department"],body["assigned_staff_id"]),("Plumbing","Plumbing Maintenance",None))
+        change=body["ai_analysis"]["routing_changes"][-1]
+        self.assertEqual((change["from_department"],change["to_department"],change["by"],change["reason"]),("Electrical Maintenance","Plumbing Maintenance","tech@campus.test","Water leak, not electrical"))
+        # It now appears for the plumbing team and no longer for electrical
+        self.assertIn(issue["id"],[i["id"] for i in self.client.get("/issues/staff",headers={"Authorization":"Bearer "+p_token}).json()])
+        self.assertNotIn(issue["id"],[i["id"] for i in self.client.get("/issues/staff",headers={"Authorization":"Bearer "+e_token}).json()])
+        # Same category is rejected; admins can move any report
+        self.assertEqual(self.client.patch(f"/issues/{issue['id']}/category",headers={"Authorization":"Bearer "+admin_token},json={"category":"Plumbing"}).status_code,422)
+        again=self.client.patch(f"/issues/{issue['id']}/category",headers={"Authorization":"Bearer "+admin_token},json={"category":"HVAC"})
+        self.assertEqual(again.json()["department"],"HVAC Maintenance")
+        self.assertEqual(len(again.json()["ai_analysis"]["routing_changes"]),2)
+        self.assertEqual(self.client.patch(f"/issues/{issue['id']}/category",json={"category":"Other"}).status_code,401)
+
+    def test_admin_can_hide_a_test_report_and_show_it_again(self):
+        admin_token=self.admin()["access_token"];self.add_staff(admin_token)
+        admin={"Authorization":"Bearer "+admin_token}
+        junk=self.client.post("/issues",json=self.payload(title="TEST - workflow check",description="Just testing the form.",category="Electrical")).json()
+        real=self.client.post("/issues",json=self.payload(category="Electrical")).json()
+        staff_token=self.client.post("/issues/staff/login",json={"email":"tech@campus.test","password":"secure-staff-password"}).json()["access_token"]
+        # Staff cannot hide reports; signed-out users neither
+        self.assertEqual(self.client.patch(f"/issues/{junk['id']}/visibility",headers={"Authorization":"Bearer "+staff_token},json={"hidden":True}).status_code,403)
+        self.assertEqual(self.client.patch(f"/issues/{junk['id']}/visibility",json={"hidden":True}).status_code,401)
+        hidden=self.client.patch(f"/issues/{junk['id']}/visibility",headers=admin,json={"hidden":True,"reason":"Test report"})
+        self.assertEqual(hidden.status_code,200,hidden.text)
+        self.assertTrue(hidden.json()["is_hidden"])
+        self.assertEqual(hidden.json()["ai_analysis"]["visibility_changes"][-1]["reason"],"Test report")
+        public=[i["id"] for i in self.client.get("/issues").json()]
+        self.assertNotIn(junk["id"],public);self.assertIn(real["id"],public)
+        self.assertNotIn(junk["id"],[i["id"] for i in self.client.get("/issues/staff",headers={"Authorization":"Bearer "+staff_token}).json()])
+        self.assertNotIn(junk["id"],[i["id"] for i in self.client.get("/issues/staff",headers=admin).json()])
+        self.assertEqual([i["id"] for i in self.client.get("/issues/hidden",headers=admin).json()],[junk["id"]])
+        self.assertEqual(self.client.get("/issues/hidden",headers={"Authorization":"Bearer "+staff_token}).status_code,403)
+        # The reporter can still track it; nothing was deleted
+        self.assertEqual(self.client.get("/issues/track/"+junk["tracking_code"]).status_code,200)
+        shown=self.client.patch(f"/issues/{junk['id']}/visibility",headers=admin,json={"hidden":False})
+        self.assertFalse(shown.json()["is_hidden"])
+        self.assertIn(junk["id"],[i["id"] for i in self.client.get("/issues").json()])
+        self.assertEqual(self.client.get("/issues/hidden",headers=admin).json(),[])
 
     def test_escalation_endpoints_require_staff(self):
         self.assertEqual(self.client.get("/issues/escalations").status_code, 401)

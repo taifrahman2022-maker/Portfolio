@@ -1,4 +1,5 @@
 import base64
+import logging
 from datetime import datetime, timezone
 import binascii
 import hmac
@@ -13,19 +14,23 @@ from .database import get_db
 from .models import Escalation, Issue, IssueStatusHistory, ResponseTarget, StaffUser
 from .schemas import (
     IssueCreate, ImageClassificationRequest, IssueRead, IssuePublicRead,
-    IssueStatusUpdate, IssueStatusHistoryRead, IssueTrackingRead,
-    IssueAssignmentUpdate, DuplicateReview, PriorityConfirm, StaffLogin, StaffBootstrap, StaffUserCreate,
+    IssueStatusUpdate, IssueStatusHistoryRead, IssueTrackingRead, MeTooRequest, MeTooRead, CampusMapRead,
+    IssueAssignmentUpdate, IssueCategoryUpdate, IssueVisibilityUpdate, DuplicateReview, PriorityConfirm, StaffLogin, StaffBootstrap, StaffUserCreate,
     StaffUserRead, StaffTokenRead, StaffSetupStatus,
     EscalationRead, ResponseTargetRead, ResponseTargetsUpdate,
 )
-from .image_recognition import classify_campus_image
+from .image_recognition import analyse_photo
 from .priority_model import get_model, predict_priority, retrain
 from .duplicates import OPEN_STATUSES, find_possible_duplicates
 from .analytics import response_time_stats
 from .escalation import run_check
+from .campus import campus_summary
+from .history import load_resolution_table, lookup as history_lookup
+import hashlib
 from .services import assess_safety_risk, choose_category, classify_issue, merge_image_hazard_risk, routing_reason, suggest_department, suggest_priority
 
 router = APIRouter(prefix="/issues", tags=["issues"])
+logger = logging.getLogger(__name__)
 IMAGE_PATTERN = re.compile(r"^data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$")
 EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
@@ -112,7 +117,7 @@ def list_staff_users(admin: StaffUser = Depends(require_admin), db: Session = De
 
 @router.get("", response_model=list[IssuePublicRead])
 def list_issues(search: str | None = Query(default=None, max_length=180), db: Session = Depends(get_db)):
-    items = db.scalars(select(Issue).order_by(Issue.created_at.desc())).all()
+    items = db.scalars(select(Issue).where(Issue.is_hidden.is_(False)).order_by(Issue.created_at.desc())).all()
     if search:
         term = search.casefold()
         items = [i for i in items if term in " ".join([i.title, i.category, i.status, i.department or ""]).casefold()]
@@ -126,7 +131,56 @@ def track_issue(tracking_code: str, db: Session = Depends(get_db)):
     if issue is None:
         raise HTTPException(status_code=404, detail="No report found for that tracking code.")
     history = db.scalars(select(IssueStatusHistory).where(IssueStatusHistory.issue_id == issue.id).order_by(IssueStatusHistory.changed_at.asc(), IssueStatusHistory.id.asc())).all()
-    return {"tracking_code":issue.tracking_code,"title":issue.title,"category":issue.category,"priority":issue.priority,"status":issue.status,"department":issue.department,"created_at":issue.created_at,"history":history}
+    expected_hours, basis = None, None
+    if issue.status in OPEN_STATUSES:
+        # Median time similar reports took to be fixed (real status history, at least 3 reports).
+        hours, scope, count = history_lookup(load_resolution_table(db), issue.category, issue.building)
+        if hours is not None:
+            expected_hours, basis = hours, f"{scope}:{count}"
+    return {"tracking_code":issue.tracking_code,"title":issue.title,"category":issue.category,"priority":issue.priority,"status":issue.status,"department":issue.department,"created_at":issue.created_at,"history":history,
+            "assigned":issue.assigned_staff_id is not None,"me_too":issue.me_too,"expected_hours":expected_hours,"expected_basis":basis,
+            # The reporter holds the tracking code, so they may see their own photo and the repair photo.
+            "photo":issue.image_data,"resolution_image":issue.resolution_image if issue.status in ("Resolved", "Closed") else None}
+
+
+@router.get("/campus-map", response_model=CampusMapRead)
+def campus_map(db: Session = Depends(get_db)):
+    """Open reports per Tongmyong building for the public map. Counts only; no titles, rooms or photos."""
+    issues = db.scalars(select(Issue).where(Issue.is_hidden.is_(False), Issue.status.in_(list(OPEN_STATUSES)))).all()
+    return campus_summary(issues)
+
+
+ME_TOO_RAISE = ((3, "Low", "Medium"), (6, "Medium", "High"))
+
+
+@router.post("/{issue_id}/me-too", response_model=MeTooRead)
+def me_too(issue_id: int, payload: MeTooRequest, db: Session = Depends(get_db)):
+    """Someone else sees the same open problem. Each device counts once; enough people raise the priority.
+
+    Priority only ever goes up here (Low -> Medium at 3, Medium -> High at 6), and staff can
+    still confirm or change it. Device ids are stored hashed, never as sent.
+    """
+    issue = db.get(Issue, issue_id)
+    if issue is None or issue.is_hidden:
+        raise HTTPException(status_code=404, detail="Issue not found")
+    if issue.status not in OPEN_STATUSES:
+        raise HTTPException(status_code=409, detail="This report is already resolved.")
+    analysis = dict(issue.ai_analysis or {})
+    record = dict(analysis.get("me_too") or {"count": 0, "devices": []})
+    device = hashlib.sha256(f"innovexa-me-too:{payload.device_id}".encode()).hexdigest()[:20]
+    joined = device in record.get("devices", [])
+    if not joined:
+        record["devices"] = [*record.get("devices", []), device][-500:]
+        record["count"] = int(record.get("count", 0)) + 1
+        for threshold, old, new in ME_TOO_RAISE:
+            if record["count"] >= threshold and issue.priority == old:
+                record["raised"] = [*record.get("raised", []), {"from": old, "to": new, "count": record["count"], "at": datetime.now(timezone.utc).isoformat()}]
+                issue.priority = new
+        analysis["me_too"] = record
+        issue.ai_analysis = analysis  # a new dict, so the JSON column is saved
+        db.commit()
+        db.refresh(issue)
+    return {"count": issue.me_too, "joined": True, "priority": issue.priority}
 
 
 def _department_scope(statement, user: StaffUser):
@@ -141,13 +195,37 @@ def _department_scope(statement, user: StaffUser):
 @router.get("/staff", response_model=list[IssueRead])
 def list_staff_issues(user: StaffUser = Depends(get_current_staff), db: Session = Depends(get_db)):
     run_check(db)  # throttled overdue/escalation check (no scheduler on Render's free tier)
-    statement = select(Issue).order_by(Issue.created_at.desc())
+    statement = select(Issue).where(Issue.is_hidden.is_(False)).order_by(Issue.created_at.desc())
     return db.scalars(_department_scope(statement, user)).all()
+
+
+@router.get("/hidden", response_model=list[IssueRead])
+def list_hidden_issues(admin: StaffUser = Depends(require_admin), db: Session = Depends(get_db)):
+    """Reports an administrator hid (tests, spam). Kept so they can be shown again."""
+    return db.scalars(select(Issue).where(Issue.is_hidden.is_(True)).order_by(Issue.created_at.desc())).all()
+
+
+@router.patch("/{issue_id}/visibility", response_model=IssueRead)
+def set_issue_visibility(issue_id: int, payload: IssueVisibilityUpdate, admin: StaffUser = Depends(require_admin), db: Session = Depends(get_db)):
+    """Hide a test or spam report from every list and statistic, or show it again. Nothing is deleted."""
+    issue = db.get(Issue, issue_id)
+    if issue is None:
+        raise HTTPException(status_code=404, detail="Issue not found")
+    if issue.is_hidden == payload.hidden:
+        return issue
+    analysis = dict(issue.ai_analysis or {})
+    change = {"hidden": payload.hidden, "by": admin.email[:80], "at": datetime.now(timezone.utc).isoformat(), "reason": (payload.reason or "").strip() or None}
+    analysis["visibility_changes"] = [*analysis.get("visibility_changes", []), change][-20:]
+    issue.ai_analysis = analysis  # a new dict, so the JSON column is saved
+    issue.is_hidden = payload.hidden
+    db.commit()
+    db.refresh(issue)
+    return issue
 
 
 @router.get("/resolved", response_model=list[IssueRead])
 def list_resolved_issues(user: StaffUser = Depends(get_current_staff), db: Session = Depends(get_db)):
-    statement = select(Issue).where(Issue.status.in_(["Resolved","Closed"])).order_by(Issue.created_at.desc())
+    statement = select(Issue).where(Issue.status.in_(["Resolved","Closed"]), Issue.is_hidden.is_(False)).order_by(Issue.created_at.desc())
     return db.scalars(_department_scope(statement, user)).all()
 
 
@@ -169,6 +247,11 @@ def update_status(issue_id: int, payload: IssueStatusUpdate, user: StaffUser = D
         changed = True
     if payload.resolution_note is not None:
         issue.resolution_note = payload.resolution_note.strip() or None
+        changed = True
+    if payload.resolution_image:
+        if not validate_image_data(payload.resolution_image):
+            raise HTTPException(status_code=422, detail="Image must be PNG, JPEG or WEBP.")
+        issue.resolution_image = payload.resolution_image
         changed = True
     if changed:
         db.commit()
@@ -224,7 +307,7 @@ def _escalation_read(e: Escalation, issue: Issue) -> dict:
 def list_escalations(user: StaffUser = Depends(get_current_staff), db: Session = Depends(get_db)):
     """Admins see every escalation; staff see those for their department."""
     run_check(db)
-    query = db.query(Escalation, Issue).join(Issue, Issue.id == Escalation.issue_id)
+    query = db.query(Escalation, Issue).join(Issue, Issue.id == Escalation.issue_id).filter(Issue.is_hidden.is_(False))
     if user.role != "admin":
         query = query.filter(Issue.department == user.department)
     return [_escalation_read(e, i) for e, i in query.order_by(Escalation.created_at.desc()).limit(300).all()]
@@ -241,6 +324,8 @@ def acknowledge_escalation(escalation_id: int, user: StaffUser = Depends(get_cur
     if escalation is None:
         raise HTTPException(status_code=404, detail="Escalation not found")
     issue = db.get(Issue, escalation.issue_id)
+    if issue is None:
+        raise HTTPException(status_code=404, detail="The report for this escalation no longer exists.")
     if user.role != "admin" and issue.department != user.department:
         raise HTTPException(status_code=403, detail="This escalation is outside your department.")
     if escalation.acknowledged_at is None:
@@ -252,7 +337,7 @@ def acknowledge_escalation(escalation_id: int, user: StaffUser = Depends(get_cur
 @router.get("/analytics/response-times")
 def analytics_response_times(admin: StaffUser = Depends(require_admin), db: Session = Depends(get_db)):
     """Real response and resolution times from status history (administrators only)."""
-    issues = [{"id": i.id, "created_at": i.created_at, "department": i.department, "priority": i.priority} for i in db.scalars(select(Issue)).all()]
+    issues = [{"id": i.id, "created_at": i.created_at, "department": i.department, "priority": i.priority} for i in db.scalars(select(Issue).where(Issue.is_hidden.is_(False))).all()]
     history = [{"issue_id": h.issue_id, "new_status": h.new_status, "changed_at": h.changed_at} for h in db.scalars(select(IssueStatusHistory)).all()]
     return response_time_stats(issues, history)
 
@@ -310,7 +395,7 @@ def create_issue(payload: IssueCreate, db: Session = Depends(get_db)):
     department = suggest_department(category)
     ai_analysis["duplicates"] = _duplicate_check(db, {"title": title, "description": description, "department": department, "building": (payload.building or "").strip() or None, "image_data": payload.image_data})
     if analysis:
-        ai_analysis["image"] = {k: analysis.get(k) for k in ("category", "score", "category_scores", "hazard", "model")}
+        ai_analysis["image"] = {k: analysis.get(k) for k in ("category", "score", "category_scores", "hazard", "other_hazards", "model")}
     issue = Issue(title=title, description=description, location=payload.location.strip(), building=(payload.building or "").strip() or None, equipment=(payload.equipment or "").strip() or None, category=category, priority=final_priority, status="Submitted", department=department, image_data=payload.image_data, classification_confidence=round(confidence, 4), risk_score=risk_score, risk_level=risk_level, risk_reasons=risk_reasons, ai_analysis=ai_analysis)
     db.add(issue)
     db.flush()
@@ -323,11 +408,44 @@ def create_issue(payload: IssueCreate, db: Session = Depends(get_db)):
 def _duplicate_check(db: Session, new: dict) -> dict:
     """Flag similar open reports for staff review. Never blocks or rejects the new report."""
     try:
-        recent = db.scalars(select(Issue).where(Issue.status.in_(OPEN_STATUSES)).order_by(Issue.created_at.desc()).limit(50)).all()
+        recent = db.scalars(select(Issue).where(Issue.status.in_(OPEN_STATUSES), Issue.is_hidden.is_(False)).order_by(Issue.created_at.desc()).limit(50)).all()
         candidates = [{"id": i.id, "title": i.title, "description": i.description, "department": i.department, "building": i.building, "image_data": i.image_data, "status": i.status} for i in recent]
         return {"method": "tfidf_text_cosine+image_feature_cosine", "matches": find_possible_duplicates(new, candidates), "review": None}
     except Exception as exc:  # the check is advisory; a failure must not lose the report
         return {"method": "unavailable", "matches": [], "review": None, "error": type(exc).__name__}
+
+
+@router.patch("/{issue_id}/category", response_model=IssueRead)
+def reroute_issue(issue_id: int, payload: IssueCategoryUpdate, user: StaffUser = Depends(get_current_staff), db: Session = Depends(get_db)):
+    """Move a misrouted report: staff of its current department or an admin pick the right category.
+
+    The department follows from the category, the assignment is cleared (the assignee
+    belongs to the old department), and the change is recorded in ai_analysis.routing_changes.
+    """
+    issue = db.get(Issue, issue_id)
+    if issue is None:
+        raise HTTPException(status_code=404, detail="Issue not found")
+    if user.role != "admin" and issue.department != user.department:
+        raise HTTPException(status_code=403, detail="Only staff of the report's current department or an administrator can move it.")
+    if payload.category == issue.category:
+        raise HTTPException(status_code=422, detail="The report already has this category.")
+    new_department = suggest_department(payload.category)
+    change = {
+        "from_category": issue.category, "to_category": payload.category,
+        "from_department": issue.department, "to_department": new_department,
+        "by": user.email[:80], "at": datetime.now(timezone.utc).isoformat(),
+        "reason": (payload.reason or "").strip() or None,
+    }
+    analysis = dict(issue.ai_analysis or {})
+    analysis["routing_changes"] = [*analysis.get("routing_changes", []), change][-20:]
+    issue.ai_analysis = analysis  # a new dict, so the JSON column is saved
+    issue.category = payload.category
+    if new_department != issue.department:
+        issue.department = new_department
+        issue.assigned_staff_id = None
+    db.commit()
+    db.refresh(issue)
+    return issue
 
 
 @router.patch("/{issue_id}/priority", response_model=IssueRead)
@@ -388,11 +506,17 @@ def image_classification(payload: ImageClassificationRequest):
     if not validate_image_data(payload.image_data):
         raise HTTPException(status_code=422, detail="Image must be a valid PNG, JPEG or WEBP.")
     token = os.getenv("HF_TOKEN")
-    if not token:
-        raise HTTPException(status_code=503, detail="Image recognition is not configured yet. Add HF_TOKEN to the backend environment.")
+    gemini_key = os.getenv("GEMINI_API_KEY")
+    if not token and not gemini_key:
+        raise HTTPException(status_code=503, detail="Image recognition is not configured yet. Add GEMINI_API_KEY or HF_TOKEN to the backend environment.")
     match = IMAGE_PATTERN.fullmatch(payload.image_data)
     image_bytes = base64.b64decode(match.group(2), validate=True)
     try:
-        return classify_campus_image(image_bytes, token, os.getenv("HF_IMAGE_MODEL", "openai/clip-vit-large-patch14"))
+        return analyse_photo(image_bytes, token, f"image/{match.group(1)}", gemini_key=gemini_key)
     except Exception as exc:
+        reason = f"{type(exc).__name__}: {exc}" + (f" (last error: {type(exc.__cause__).__name__}: {exc.__cause__})" if exc.__cause__ else "")
+        for secret in (token, gemini_key):
+            if secret:
+                reason = reason.replace(secret, "[KEY]")
+        logger.warning("Image recognition failed: %s", reason[:2000])
         raise HTTPException(status_code=502, detail="Image recognition is temporarily unavailable. You can still choose a category manually.") from exc

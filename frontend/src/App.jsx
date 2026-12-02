@@ -1,26 +1,31 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
-import {Activity, AlertTriangle, Info, ChartColumn, Bell, ClipboardList, FileText, Inbox, KeyRound, LayoutDashboard, ListChecks, LogIn, LogOut, Menu, Plus, RefreshCw, Repeat, Search, ShieldAlert, ShieldCheck, Siren, UserCheck, Users, WifiOff, X} from "lucide-react";
-import {getIssueTracking, getIssues, patchStatus} from "./api.js";
+import {Activity, AlertTriangle, BellRing, Camera, House, Info, Map as MapIcon, ChartColumn, Bell, ClipboardList, FileText, Inbox, KeyRound, LayoutDashboard, ListChecks, LogIn, LogOut, Menu, Plus, RefreshCw, Repeat, Search, ShieldAlert, ShieldCheck, Siren, UserCheck, Users, WifiOff, X} from "lucide-react";
+import {API_BASE, getIssueTracking, getIssues, patchStatus, patchStatusWithPhoto} from "./api.js";
+import CampusMap from "./CampusMap.jsx";
+import MeTooButton from "./MeToo.jsx";
+import {enableNotify, notify, notifyState, notifySupported} from "./notify.js";
 import Staff from "./Staff.jsx";
 import TrackIssue from "./TrackIssue.jsx";
 import SystemOverview from "./SystemOverview.jsx";
 import ReportDialog from "./ReportDialog.jsx";
 import {MyReports, Notifications} from "./MyReports.jsx";
 import {useStaffSession} from "./staffSession.js";
+import {LANG_KEY, initialLang, startTranslator} from "./i18n.js";
 import {CategoryTag, EmptyState, Metric, PriorityBadge, SkeletonRows, StatusBadge, Toast} from "./components.jsx";
 import {formatDate, isOpen, timeAgo} from "./ui.js";
 import {loadMyReports, markAllSeen, mergeTracking, rememberReport, saveMyReports, unreadUpdates} from "./myReports.js";
 
 const demo = [
- {id:"demo1",title:"Air conditioner leaking",description:"Water is dripping near the classroom entrance.",category:"HVAC",priority:"Medium",status:"In Progress",location:"Engineering Building, Room 204",department:"HVAC Maintenance",created_at:new Date().toISOString()},
- {id:"demo2",title:"Exposed electrical wire",description:"A wire appears exposed near a hallway wall.",category:"Electrical",priority:"High",status:"Submitted",location:"Library, Floor 1",department:"Electrical Maintenance",created_at:new Date().toISOString()},
- {id:"demo3",title:"Overflowing waste bin",description:"The waste bin needs collection.",category:"Cleaning",priority:"Low",status:"Resolved",location:"Student Center",department:"Cleaning Services",created_at:new Date().toISOString()}
+ {id:"demo1",title:"Air conditioner leaking",description:"Water is dripping near the classroom entrance.",category:"HVAC",priority:"Medium",status:"In Progress",location:"ICT 1관, Room 204",building:"ICT 1관",department:"HVAC Maintenance",created_at:new Date().toISOString()},
+ {id:"demo2",title:"Exposed electrical wire",description:"A wire appears exposed near a hallway wall.",category:"Electrical",priority:"High",status:"Submitted",location:"Library, Floor 1",building:"Library",department:"Electrical Maintenance",created_at:new Date().toISOString()},
+ {id:"demo3",title:"Overflowing waste bin",description:"The waste bin needs collection.",category:"Cleaning",priority:"Low",status:"Resolved",location:"Student Union",building:"Student Union",department:"Cleaning Services",created_at:new Date().toISOString()}
 ];
 
 // view -> [page title, subtitle, staff section]
 const VIEWS = {
  overview: ["Overview", "Facility issues reported across campus and their current status."],
  myreports: ["My reports", "Follow the reports you submitted from this device."],
+ map: ["Campus map", "Open reports in each Tongmyong University building."],
  tracking: ["Track a report", "Check progress with the tracking code you received."],
  notifications: ["Notifications", "Updates on your reports."],
  system: ["System overview", "Architecture, the eight approved features and AI results."],
@@ -48,17 +53,23 @@ export default function App() {
   let active = true;
   let wasOnline = navigator.onLine;
 
+  // Any answer counts as online. Google is checked first; if a network blocks it,
+  // the app's own server is asked before the app reports being offline.
+  const reachable = async url => {
+   try { await fetch(url, { method: "GET", mode: "no-cors", cache: "no-store" }); return true; }
+   catch { return false; }
+  };
+
   const checkConnection = async () => {
    try {
-    const response = await fetch(
-     "https://www.google.com/generate_204",
-     { method: "GET", mode: "no-cors", cache: "no-store" }
-    );
+    if (!(await reachable("https://www.google.com/generate_204")) && !(await reachable(`${API_BASE}/health`))) throw new Error("offline");
 
     if (active) {
      setIsOnline(true);
      if (!wasOnline) {
       setConnectionMessage("Internet connection restored.");
+      // The "restored" note is good news; it fades after a few seconds.
+      setTimeout(() => { if (active) setConnectionMessage(m => (m === "Internet connection restored." ? "" : m)); }, 5000);
      }
      wasOnline = true;
     }
@@ -91,22 +102,40 @@ export default function App() {
  const [issues,setIssues]=useState(demo),[live,setLive]=useState(false),[loading,setLoading]=useState(true);
  const [notice,setNotice]=useState("Demo mode: connect the backend to save reports.");
  const [query,setQuery]=useState(""),[filter,setFilter]=useState("all"),[modal,setModal]=useState(false);
+ const [reportOpts,setReportOpts]=useState({}),[mapKey,setMapKey]=useState(0),[notifyPerm,setNotifyPerm]=useState(notifyState);
+ const openReport=(opts={})=>{setReportOpts(opts);setModal(true);setMobileNavOpen(false);};
  const [view,setView]=useState("overview"),[mobileNavOpen,setMobileNavOpen]=useState(false),[bellOpen,setBellOpen]=useState(false),[profileOpen,setProfileOpen]=useState(false);
  const [trackCode,setTrackCode]=useState(""),[toast,setToast]=useState("");
  const [mine,setMine]=useState(loadMyReports),[mineLoading,setMineLoading]=useState(false);
  const closeToast=useCallback(()=>setToast(""),[]);
  const bellRef=useRef(null);
+ // Korean / English. The translator rewrites interface text in the page; the choice is remembered on this device.
+ const [lang,setLang]=useState(initialLang);
+ useEffect(()=>{try{localStorage.setItem(LANG_KEY,lang);}catch{/* storage unavailable */} return startTranslator(lang);},[lang]);
 
- async function update(id,status,token,note){const item=await patchStatus(id,status,token,note);setIssues(old=>old.map(i=>i.id===id?item:i));setToast(`Report #${id} updated to ${status}.`);return item;}
- const session=useStaffSession({issues,onUpdate:update});
+ async function update(id,status,token,note,photo){const item=await (photo?patchStatusWithPhoto(id,status,token,note,photo):patchStatus(id,status,token,note));setIssues(old=>old.map(i=>i.id===id?item:i));setToast(`Report #${id} updated to ${status}.`);return item;}
+ const publicRefresh=useRef(null); // set below; lets staff actions reload the public list
+ const session=useStaffSession({issues,onUpdate:update,onPublicChange:()=>publicRefresh.current?.()});
  const staffUser=session.user,isAdmin=staffUser?.role==="admin";
 
+ const loadingIssues=useRef(false);
  const refresh=useCallback(async()=>{
-  try{setIssues(await getIssues());setLive(true);setNotice("Connected: reports are loaded from the database.");}
-  catch{setLive(false);setNotice("Backend unavailable. Demo records are shown; submissions will not be saved.");}
-  finally{setLoading(false);}
+  if(loadingIssues.current)return; // one request at a time while the server wakes up
+  loadingIssues.current=true;
+  try{setIssues(await getIssues());setLive(true);setMapKey(k=>k+1);setNotice("Connected: reports are loaded from the database.");}
+  catch{setLive(false);setNotice("The campus server is waking up or unreachable. Sample records are shown until it answers; the app keeps trying.");}
+  finally{setLoading(false);loadingIssues.current=false;}
  },[]);
+ publicRefresh.current=refresh;
  useEffect(()=>{refresh();},[refresh]);
+ // The free server can take about a minute to wake up. Until it answers, try again
+ // every 15 seconds (for up to 5 minutes) instead of staying on sample records.
+ useEffect(()=>{
+  if(live)return undefined;
+  let attempts=0;
+  const timer=setInterval(()=>{attempts+=1;if(attempts>20){clearInterval(timer);return;}refresh();},15000);
+  return()=>clearInterval(timer);
+ },[live,refresh]);
 
  const refreshMine=useCallback(async()=>{
   const list=loadMyReports();
@@ -115,7 +144,12 @@ export default function App() {
   const settled=await Promise.allSettled(list.map(r=>Promise.resolve().then(()=>getIssueTracking(r.code))));
   const results={};settled.forEach((r,k)=>{if(r.status==="fulfilled"&&r.value)results[list[k].code]=r.value;});
   const merged=mergeTracking(list,results);saveMyReports(merged);setMine(merged);setMineLoading(false);
+  // A status that changed since the last check becomes a phone notification (when allowed).
+  merged.forEach((r,k)=>{const before=list[k].last_status;if(before&&r.last_status&&before!==r.last_status)notify(`Your report "${r.title}" is now ${r.last_status}.`,r.code);});
  },[]);
+ // Check your own reports every 2 minutes while the app is open, so updates arrive without a reload.
+ useEffect(()=>{if(!live)return undefined;const t=setInterval(()=>{if(loadMyReports().some(r=>!["Resolved","Closed"].includes(r.last_status)))refreshMine();},120000);return()=>clearInterval(t);},[live,refreshMine]);
+ const turnOnNotify=async()=>setNotifyPerm(await enableNotify());
  useEffect(()=>{if(live)refreshMine();},[live,refreshMine]);
  useEffect(()=>{if(["myreports","notifications"].includes(view)&&live)refreshMine();},[view,live,refreshMine]);
  useEffect(()=>{if(!bellOpen)return undefined;const close=e=>{if(!bellRef.current?.contains(e.target))setBellOpen(false);};document.addEventListener("mousedown",close);return()=>document.removeEventListener("mousedown",close);},[bellOpen]);
@@ -142,6 +176,7 @@ export default function App() {
  const go=v=>{setView(v);setMobileNavOpen(false);setBellOpen(false);setProfileOpen(false);};
  const track=code=>{setTrackCode(code);setModal(false);go("tracking");};
  const markRead=()=>{const m=markAllSeen(mine);saveMyReports(m);setMine(m);};
+ const meTooChanged=(id,r)=>setIssues(old=>old.map(i=>i.id===id?{...i,me_too:r.count,priority:r.priority}:i));
  const navItem=(v,Icon,label,badge)=><button key={v} className={`nav-link ${view===v?"active":""}`} aria-current={view===v?"page":undefined} onClick={()=>go(v)}><Icon size={18} aria-hidden="true"/><span>{label}</span>{badge?<span className="nav-badge">{badge}</span>:null}</button>;
  const [title,sub,section]=VIEWS[view]||VIEWS.overview;
  const staffView=!!section;
@@ -155,7 +190,8 @@ export default function App() {
    <nav className={`nav ${mobileNavOpen?"open":""}`} id="mobile-workspace-nav" aria-label="Workspace navigation">
     <div className="nav-group"><span className="nav-heading">Campus</span>
      {navItem("overview",LayoutDashboard,"Overview")}
-     <button className="nav-link" onClick={()=>{setModal(true);setMobileNavOpen(false);}}><Plus size={18} aria-hidden="true"/><span>Report an issue</span></button>
+     {navItem("map",MapIcon,"Campus map")}
+     <button className="nav-link" onClick={()=>openReport()}><Plus size={18} aria-hidden="true"/><span>Report an issue</span></button>
      {navItem("myreports",FileText,"My reports",mine.length||null)}
      {navItem("tracking",Search,"Track a report")}
      {navItem("notifications",Bell,"Notifications",unread.length||null)}
@@ -185,6 +221,7 @@ export default function App() {
    <header className="page-head">
     <div className="page-title"><h1>{title}</h1><p>{sub}</p></div>
     <div className="page-actions">
+     <button type="button" className="lang-toggle" translate="no" lang={lang==="ko"?"en":"ko"} onClick={()=>setLang(l=>(l==="ko"?"en":"ko"))} aria-label={lang==="ko"?"Switch to English":"한국어로 보기"}>{lang==="ko"?"English":"한국어"}</button>
      <span className={`conn-pill ${loading?"checking":live?"connected":""}`}><i aria-hidden="true"/>{loading?"Connecting…":live?"Backend connected":"Demo mode"}</span>
      <div className="popover-anchor" ref={bellRef}>
       <button className="icon-btn bell" aria-label={`Notifications${bellCount?`, ${bellCount} new`:""}`} aria-expanded={bellOpen} onClick={()=>setBellOpen(o=>!o)}><Bell size={19}/>{bellCount>0&&<span className="bell-count">{bellCount}</span>}</button>
@@ -208,18 +245,25 @@ export default function App() {
        <button role="menuitem" className="menu-item" onClick={()=>{setProfileOpen(false);session.signOut();go("overview");}}><LogOut size={16}/>Sign out</button>
       </div>}
      </div>:!staffView&&<button className="btn btn-ghost btn-sm hide-sm" onClick={()=>go("staff-signin")}><LogIn size={16}/>Staff sign in</button>}
-     {!staffView&&<button className="btn btn-primary" onClick={()=>setModal(true)}><Plus size={16}/>Report issue</button>}
+     {!staffView&&<button className="btn btn-primary" onClick={()=>openReport()}><Plus size={16}/>Report issue</button>}
     </div>
    </header>
 
    {connectionMessage&&<div className={`banner ${isOnline?"banner-ok":"banner-error"}`} role={isOnline?"status":"alert"}>{!isOnline&&<WifiOff size={16} aria-hidden="true"/>}{connectionMessage}</div>}
    {!loading&&<div className={`banner ${live?"banner-ok banner-quiet":"banner-warn"}`} role="status">{!live&&<AlertTriangle size={16} aria-hidden="true"/>}{notice}</div>}
 
+   <div className="view-anim" key={view}>
    {staffView?<Staff issues={issues} live={live} onUpdate={update} session={session} section={section} onSectionChange={k=>go(SECTION_VIEW[k]||"staff-dashboard")}/>
    :view==="tracking"?<TrackIssue initialCode={trackCode}/>
-   :view==="myreports"?<MyReports reports={mine} loading={mineLoading&&!mine.some(r=>r.last_status)} onRefresh={refreshMine} onTrack={track} onReport={()=>setModal(true)}/>
-   :view==="notifications"?<Notifications reports={mine} onMarkRead={markRead} onTrack={track}/>
-   :view==="system"?<SystemOverview onOpen={v=>{if(v==="report"){setModal(true);return;}const needsStaff=v.startsWith("staff-")||v.startsWith("admin-");go(needsStaff&&!staffUser?"staff-signin":needsStaff&&v.startsWith("admin-")&&!isAdmin?"staff-dashboard":v);}}/>
+   :view==="myreports"?<MyReports reports={mine} loading={mineLoading&&!mine.some(r=>r.last_status)} onRefresh={refreshMine} onTrack={track} onReport={()=>openReport()}/>
+   :view==="notifications"?<>
+    {notifySupported()&&<div className={`notify-card ${notifyPerm}`}><BellRing size={18} aria-hidden="true"/><div>
+     <strong>{notifyPerm==="granted"?"Notifications are on for this device":notifyPerm==="denied"?"Notifications are blocked":"Get a notification when your report changes"}</strong>
+     <span>{notifyPerm==="denied"?"Allow notifications for this site in your browser settings to turn them on.":"Updates arrive while INNOVEXA is open or running in the background on this device."}</span></div>
+     {notifyPerm==="default"&&<button className="btn btn-primary btn-sm" onClick={turnOnNotify}>Turn on</button>}</div>}
+    <Notifications reports={mine} onMarkRead={markRead} onTrack={track}/></>
+   :view==="map"?<CampusMap standalone live={live} lang={lang} refreshKey={mapKey} onReportHere={b=>openReport({building:b})}/>
+   :view==="system"?<SystemOverview onOpen={v=>{if(v==="report"){openReport();return;}const needsStaff=v.startsWith("staff-")||v.startsWith("admin-");go(needsStaff&&!staffUser?"staff-signin":needsStaff&&v.startsWith("admin-")&&!isAdmin?"staff-dashboard":v);}}/>
    :<>
     <section className="welcome">
      <div><h2>Spotted something broken or unsafe?</h2><p>Report it with a photo or a short description. INNOVEXA routes it to the right maintenance team, and you can follow it with a tracking code.</p></div>
@@ -231,10 +275,11 @@ export default function App() {
      <Metric label="Being processed" value={processing} note="Work in progress"/>
      <Metric label="Resolved" value={resolved} note="Resolved or closed"/>
     </section>
+    <CampusMap compact live={live} lang={lang} refreshKey={mapKey} onReportHere={b=>openReport({building:b})}/>
     <section className="panel">
      <div className="panel-head"><div><h2>Recent activity</h2><p>The latest reports on campus.</p></div></div>
      {loading?<SkeletonRows rows={3}/>:recent.length===0?<p className="chart-empty">No reports yet.</p>:
-     <ul className="item-list">{recent.map(i=><li key={`recent-${i.id}`}><div><strong className="recent-title">{i.title}</strong><span>{i.department||"Being assigned"}</span></div><span className="item-side"><StatusBadge status={i.status}/><span className="cell-sub">{typeof i.id==="number"?timeAgo(i.created_at):"Demo"}</span></span></li>)}</ul>}
+     <ul className="item-list">{recent.map(i=><li key={`recent-${i.id}`}><div><strong className="recent-title">{i.title}</strong><span>{i.department||"Being assigned"}</span></div><MeTooButton compact issue={i} onChange={meTooChanged}/><span className="item-side"><StatusBadge status={i.status}/><span className="cell-sub">{typeof i.id==="number"?timeAgo(i.created_at):"Demo"}</span></span></li>)}</ul>}
     </section>
     <section className="panel">
      <div className="panel-head">
@@ -248,7 +293,7 @@ export default function App() {
      </div>
      {loading?<SkeletonRows rows={5}/>
      :filtered.length===0?(issues.length===0
-       ?<EmptyState icon={Inbox} title="No reports yet" action={<button className="btn btn-primary" onClick={()=>setModal(true)}><Plus size={16}/>Create a report</button>}>When someone reports a facility issue, it appears here with its status.</EmptyState>
+       ?<EmptyState icon={Inbox} title="No reports yet" action={<button className="btn btn-primary" onClick={()=>openReport()}><Plus size={16}/>Create a report</button>}>When someone reports a facility issue, it appears here with its status.</EmptyState>
        :<EmptyState icon={Search} title="No reports match these filters" action={<button className="btn btn-secondary" onClick={()=>{setQuery("");setFilter("all");}}>Clear filters</button>}>Try a different search term or status.</EmptyState>)
      :<div className="table-wrap"><table className="table reports-table">
       <thead><tr><th scope="col">Report</th><th scope="col">Department</th><th scope="col">Priority</th><th scope="col">Status</th><th scope="col">Reported</th></tr></thead>
@@ -256,15 +301,24 @@ export default function App() {
        <td data-label="Report"><div className="cell-title"><h3>{i.title}</h3><CategoryTag category={i.category}/></div></td>
        <td data-label="Department">{i.department||"Being assigned"}</td>
        <td data-label="Priority"><PriorityBadge priority={i.priority}/></td>
-       <td data-label="Status"><StatusBadge status={i.status}/></td>
+       <td data-label="Status"><div className="status-cell"><StatusBadge status={i.status}/><MeTooButton compact issue={i} onChange={meTooChanged}/></div></td>
        <td data-label="Reported"><span className="cell-date">{typeof i.id==="number"?formatDate(i.created_at):"Demo record"}</span><span className="cell-sub">{typeof i.id==="number"?timeAgo(i.created_at):""}</span></td>
       </tr>)}</tbody>
      </table></div>}
     </section>
    </>}
+   </div>
    <footer className="footer">INNOVEXA Smart Campus Facility and Issue Management System<span>Tongmyong University capstone prototype</span></footer>
   </main>
-  {modal&&<ReportDialog onClose={()=>setModal(false)} onSaved={saved} onTrack={track}/>}
+  {modal&&<ReportDialog onClose={()=>setModal(false)} onSaved={saved} onTrack={track} initialBuilding={reportOpts.building||""} startWithCamera={!!reportOpts.camera}/>}
+  {/* Phones: a native-style tab bar with the camera in the middle. */}
+  {!modal&&!mobileNavOpen&&<nav className="tabbar" aria-label="Quick navigation">
+   <button className={view==="overview"?"active":""} aria-current={view==="overview"?"page":undefined} onClick={()=>go("overview")}><House size={21} aria-hidden="true"/><span>Home</span></button>
+   <button className={view==="map"?"active":""} aria-current={view==="map"?"page":undefined} onClick={()=>go("map")}><MapIcon size={21} aria-hidden="true"/><span>Map</span></button>
+   <button className="tabbar-camera" onClick={()=>openReport({camera:true})} aria-label="Report with camera"><span><Camera size={26} aria-hidden="true"/></span></button>
+   <button className={view==="myreports"?"active":""} aria-current={view==="myreports"?"page":undefined} onClick={()=>go("myreports")}><FileText size={21} aria-hidden="true"/><span>My reports</span></button>
+   <button className={view==="notifications"?"active":""} aria-current={view==="notifications"?"page":undefined} onClick={()=>go("notifications")}><Bell size={21} aria-hidden="true"/><span>Alerts</span>{unread.length>0&&<i className="tabbar-badge">{unread.length}</i>}</button>
+  </nav>}
   <Toast message={toast} onClose={closeToast}/>
  </div>;
 }
