@@ -204,7 +204,7 @@
     if (show <= 0) return
     const [x, y, c] = P(at)
     if (c <= 0 || Math.hypot(x - cx, y - cy) > lens) return
-    const pulse = reduce ? 0.5 : (t * 0.8) % 1
+    const pulse = reduce && !asked ? 0.5 : (t * 0.8) % 1
     ctx.strokeStyle = `rgba(${rgb},${(1 - pulse) * show})`; ctx.lineWidth = 1.5
     ctx.beginPath(); ctx.arc(x, y, 4 + pulse * 22, 0, Math.PI * 2); ctx.stroke()
     ctx.save()
@@ -241,18 +241,18 @@
     if (visible && !document.hidden) requestAnimationFrame(frame)
     else running = false
   }
-  function start() { if (!running && !reduce) { running = true; requestAnimationFrame(frame) } }
-  function play() {
-    if (reduce) { draw(END); return }
-    t0 = null; start()
-  }
+  // With reduced motion turned on, the globe waits on the final view and only plays
+  // when someone clicks it (motion they asked for).
+  let asked = false
+  function start() { if (!running && (!reduce || asked)) { running = true; requestAnimationFrame(frame) } }
+  function play() { asked = true; host.classList.add('played'); t0 = null; start() }
   new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible) start() }).observe(host)
   host.addEventListener('click', play)
   host.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); play() } })
-  window.addEventListener('resize', () => { size(); if (reduce) draw(END) })
+  window.addEventListener('resize', () => { size(); if (reduce && !asked) draw(END) })
   document.addEventListener('visibilitychange', () => { if (!document.hidden && visible) start() })
 
   size()
-  if (reduce) draw(END); else start()
-  if (document.fonts) document.fonts.ready.then(() => { if (reduce) draw(END) })
+  if (reduce) { draw(END); host.classList.add('still') } else start()
+  if (document.fonts) document.fonts.ready.then(() => { if (reduce && !asked) draw(END) })
 })()

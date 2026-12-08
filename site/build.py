@@ -12,6 +12,7 @@ Uses only the Python standard library.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html
 import re
 import shutil
@@ -71,6 +72,7 @@ def globe() -> str:
  data-to="{esc(b["place"])}" data-to-lat="{b["lat"]}" data-to-lon="{b["lon"]}" data-to-note="{esc(b.get("note", ""))}"
  aria-label="Globe zooming to {esc(a["place"])}, where I grew up, then flying to {esc(b["place"])}. Press to play it again.">
 <canvas></canvas>
+<figcaption class="globe-play">Press to play the journey</figcaption>
 </figure>"""
 
 
@@ -188,6 +190,16 @@ def page() -> str:
 """
 
 
+def bust_cache(doc: str) -> str:
+    """Add ?v=<hash> to asset links so browsers fetch new files after every change,
+    instead of mixing a fresh page with an old cached script."""
+    def stamp(m: re.Match) -> str:
+        path = HERE / m.group(2)
+        digest = hashlib.sha1(path.read_bytes()).hexdigest()[:8] if path.exists() else "0"
+        return f'{m.group(1)}{m.group(2)}?v={digest}"'
+    return re.sub(r'((?:src|href)=")(assets/[^"?]+)"', stamp, doc)
+
+
 def check(doc: str) -> None:
     """Catch mistakes in content.py before they go live."""
     count = doc.count('class="stop')
@@ -204,7 +216,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", default=str(HERE.parent / "_site"), help="folder to write the site to")
     out = Path(parser.parse_args().out)
-    doc = page()
+    doc = bust_cache(page())
     check(doc)
     if out.exists():
         shutil.rmtree(out)

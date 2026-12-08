@@ -93,6 +93,13 @@ h1 em, h2 em {
 .globe { --s: clamp(18rem, 38vw, 34rem); width: var(--s); height: var(--s); margin: 0 1vw 0 0; flex-shrink: 0; cursor: pointer; border-radius: 50%; }
 .globe canvas { width: 100%; height: 100%; display: block; }
 .globe:focus-visible { outline-offset: -2rem; }
+.globe { position: relative; }
+.globe-play {
+  display: none; position: absolute; left: 50%; bottom: 0; transform: translateX(-50%);
+  font-size: .8rem; color: var(--dim); padding: .3rem .8rem; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .2); background: rgba(5, 8, 13, .7); white-space: nowrap;
+}
+.globe.still:not(.played) .globe-play { display: block; }
 .portrait { --s: clamp(15rem, 30vw, 25rem); position: relative; width: var(--s); margin: 0 4vw 0 0; flex-shrink: 0; }
 .halo {
   position: absolute; left: 0; bottom: 0; width: var(--s); height: var(--s); border-radius: 50%;
