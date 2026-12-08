@@ -45,12 +45,24 @@ def section(stop: int, body: str, *, id_: str | None = None, label: str | None =
     return f'<section class="stop{cls}" data-stop="{stop}"{attrs}>\n<div class="panel">\n{body}\n</div>\n</section>'
 
 
+def portrait() -> str:
+    if not c.PHOTO:
+        return ""
+    if not (HERE / c.PHOTO).exists():
+        raise SystemExit(f"content.py points PHOTO at {c.PHOTO}, but that file isn't in site/.")
+    return f"""<figure class="portrait">
+<div class="halo" aria-hidden="true"></div>
+<div class="portrait-cut"><img src="{esc(c.PHOTO)}" alt="Portrait of {esc(c.NAME)}" width="640" height="787" fetchpriority="high"></div>
+</figure>"""
+
+
 def intro() -> str:
     body = f"""<p class="name">{esc(c.NAME)}</p>
 <h1>{rich(c.INTRO["headline"])}</h1>
 <p class="sub">{esc(c.INTRO["sub"])}</p>
 <p class="hint" aria-hidden="true"><span class="hint-line"></span>Scroll to travel</p>"""
-    return section(0, body, id_="start", cls=" stop-intro")
+    sec = section(0, body, id_="start", cls=" stop-intro" + (" has-portrait" if c.PHOTO else ""))
+    return sec.replace("\n</div>\n</section>", "\n</div>\n" + portrait() + "\n</section>", 1) if c.PHOTO else sec
 
 
 def journey() -> str:

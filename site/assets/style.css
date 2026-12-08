@@ -77,6 +77,29 @@ h1 em, h2 em {
 .sub { font-size: 1.2rem; color: var(--dim); margin: 0; max-width: 28rem; }
 .panel > p { color: #c6d0da; }
 
+/* Portrait inside the moon ring; the head rises out over the top of the circle. */
+.has-portrait { justify-content: space-between; gap: 3rem; }
+.portrait { --s: clamp(15rem, 30vw, 25rem); position: relative; width: var(--s); margin: 0 4vw 0 0; flex-shrink: 0; }
+.halo {
+  position: absolute; left: 0; bottom: 0; width: var(--s); height: var(--s); border-radius: 50%;
+  background: radial-gradient(circle at 50% 60%, rgba(127, 182, 255, .22), rgba(5, 8, 13, .9) 70%);
+  box-shadow: 0 0 0 1.5px rgba(235, 242, 255, .8), 0 0 40px rgba(127, 182, 255, .35), 0 0 120px rgba(255, 207, 107, .15);
+}
+.halo::after {
+  content: ""; position: absolute; inset: -14px; border-radius: 50%;
+  background: conic-gradient(from 200deg, transparent 0 62%, rgba(255, 207, 107, .9) 70%, transparent 78%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1px));
+          mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1px));
+}
+.portrait-cut {
+  position: relative; width: var(--s); height: calc(var(--s) * 1.22);
+  border-radius: 0 0 calc(var(--s) / 2) calc(var(--s) / 2); overflow: hidden;
+}
+.portrait-cut img {
+  position: absolute; left: 50%; bottom: 0; width: 92%; height: auto; transform: translateX(-50%);
+  filter: drop-shadow(0 0 24px rgba(127, 182, 255, .25));
+}
+
 .hint { display: flex; align-items: center; gap: .9rem; margin-top: 3.5rem; font-size: .85rem; color: var(--dim); }
 .hint-line { width: 3rem; height: 1px; background: var(--dim); transform-origin: left; }
 
@@ -133,11 +156,15 @@ h1 em, h2 em {
 @media (prefers-reduced-motion: no-preference) {
   .js .panel { opacity: 0; transform: translateY(24px); transition: opacity .9s ease, transform .9s ease; }
   .js .stop.here .panel { opacity: 1; transform: none; }
+  .halo::after { animation: orbit 14s linear infinite; }
+  @keyframes orbit { to { transform: rotate(360deg); } }
   .hint-line { animation: pulse 2.4s ease-in-out infinite; }
   @keyframes pulse { 0%, 100% { transform: scaleX(.3); opacity: .4; } 50% { transform: scaleX(1); opacity: 1; } }
 }
 
 @media (max-width: 760px) {
+  .has-portrait { flex-direction: column-reverse; align-items: flex-start; justify-content: center; gap: 1.5rem; }
+  .portrait { --s: 11rem; margin: 0; }
   .vignette { background: radial-gradient(120% 90% at 50% 40%, transparent 40%, rgba(0, 0, 0, .7) 100%), rgba(5, 8, 13, .58); }
   .numbers { grid-template-columns: 1fr 1fr; }
   .skills div { grid-template-columns: 1fr; gap: .25rem; }

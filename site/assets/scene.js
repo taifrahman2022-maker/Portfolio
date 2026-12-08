@@ -157,8 +157,14 @@
     }
   }
 
+  const hasPortrait = !!document.querySelector('.portrait')
   function ring(z0, t) {
-    // Stop 0: a halo moon rising over the water.
+    // Stop 0: a halo moon rising over the water. With a portrait, the page draws the ring
+    // around the photo instead, so the scene only adds its reflection and drifting lights.
+    if (hasPortrait) {
+      for (let i = 0; i < 10; i++) glow(SIDE + 1.6 + Math.cos(i * 2.4 + t * 0.15) * 6, 1 + (i % 4) * 1.6, z0 - 8 - i, 0.4, i % 3 ? 'white' : 'lamp', 0.6)
+      return
+    }
     const cx = SIDE + (mobile ? 0 : 1.6), cy = 4.2, z = z0 - 6, r = 4.0
     const c = P(cx, cy, z); if (!c) return
     const a = fog(c.d); if (a <= 0) return
