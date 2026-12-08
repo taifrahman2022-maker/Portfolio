@@ -73,12 +73,26 @@ h1 em, h2 em {
   font-family: var(--serif); font-style: italic; font-weight: 400; letter-spacing: -.01em;
   color: var(--lamp);
 }
-.name { font-size: .95rem; color: var(--dim); margin: 0 0 1.25rem; }
+/* The name is the headline of the whole page. */
+.big-name {
+  font-size: clamp(3.4rem, 8.6vw, 8.2rem); line-height: .92; letter-spacing: -.045em; font-weight: 700;
+  margin: 0 0 1.5rem;
+  background: linear-gradient(180deg, #fff 40%, #b9c7d6); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.big-name em { -webkit-text-fill-color: var(--lamp); font-size: 1.08em; text-shadow: 0 0 40px rgba(255, 207, 107, .35); }
+.headline { font-size: clamp(1.35rem, 2.4vw, 1.9rem); line-height: 1.25; margin: 0 0 .75rem; color: var(--text); max-width: 38rem; }
+.headline em { font-family: var(--serif); font-style: italic; color: var(--lamp); }
 .sub { font-size: 1.2rem; color: var(--dim); margin: 0; max-width: 28rem; }
 .panel > p { color: #c6d0da; }
 
 /* Portrait inside the moon ring; the head rises out over the top of the circle. */
-.has-portrait { justify-content: space-between; gap: 3rem; }
+.has-side { justify-content: space-between; gap: 3rem; }
+.stop-intro .panel { max-width: 46rem; }
+
+/* The spinning globe that zooms to Cumilla */
+.globe { --s: clamp(18rem, 38vw, 34rem); width: var(--s); height: var(--s); margin: 0 1vw 0 0; flex-shrink: 0; cursor: pointer; border-radius: 50%; }
+.globe canvas { width: 100%; height: 100%; display: block; }
+.globe:focus-visible { outline-offset: -2rem; }
 .portrait { --s: clamp(15rem, 30vw, 25rem); position: relative; width: var(--s); margin: 0 4vw 0 0; flex-shrink: 0; }
 .halo {
   position: absolute; left: 0; bottom: 0; width: var(--s); height: var(--s); border-radius: 50%;
@@ -163,7 +177,8 @@ h1 em, h2 em {
 }
 
 @media (max-width: 760px) {
-  .has-portrait { flex-direction: column-reverse; align-items: flex-start; justify-content: center; gap: 1.5rem; }
+  .has-side { flex-direction: column-reverse; align-items: flex-start; justify-content: center; gap: 1rem; }
+  .globe { --s: min(78vw, 22rem); align-self: center; }
   .portrait { --s: 11rem; margin: 0; }
   .vignette { background: radial-gradient(120% 90% at 50% 40%, transparent 40%, rgba(0, 0, 0, .7) 100%), rgba(5, 8, 13, .58); }
   .numbers { grid-template-columns: 1fr 1fr; }

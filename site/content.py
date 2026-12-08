@@ -11,6 +11,9 @@ EMAIL = "taifrahman2022@gmail.com"
 LINKEDIN = "https://www.linkedin.com/in/taif-rahman-751898335"
 GITHUB = "https://github.com/taifrahman2022-maker"
 
+# The opening globe spins and zooms to this place. Set GLOBE = None to turn it off.
+GLOBE = {"place": "Cumilla", "lat": 23.46, "lon": 91.18}
+
 # Your cut-out photo in site/assets/ (transparent background). Set to "" to hide it.
 PHOTO = ""
 

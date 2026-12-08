@@ -56,13 +56,30 @@ def portrait() -> str:
 </figure>"""
 
 
+def big_name() -> str:
+    """The name is the page's headline; the last word gets the glowing italic."""
+    *first, last = c.NAME.split()
+    return f'{esc(" ".join(first))} <em>{esc(last)}</em>'
+
+
+def globe() -> str:
+    if not c.GLOBE:
+        return ""
+    g = c.GLOBE
+    return f"""<figure class="globe" role="button" tabindex="0" data-place="{esc(g["place"])}" data-lat="{g["lat"]}" data-lon="{g["lon"]}"
+ aria-label="Globe spinning to {esc(g["place"])}, where I grew up. Press to spin it again.">
+<canvas></canvas>
+</figure>"""
+
+
 def intro() -> str:
-    body = f"""<p class="name">{esc(c.NAME)}</p>
-<h1>{rich(c.INTRO["headline"])}</h1>
+    body = f"""<h1 class="big-name">{big_name()}</h1>
+<p class="headline">{rich(c.INTRO["headline"])}</p>
 <p class="sub">{esc(c.INTRO["sub"])}</p>
 <p class="hint" aria-hidden="true"><span class="hint-line"></span>Scroll to travel</p>"""
-    sec = section(0, body, id_="start", cls=" stop-intro" + (" has-portrait" if c.PHOTO else ""))
-    return sec.replace("\n</div>\n</section>", "\n</div>\n" + portrait() + "\n</section>", 1) if c.PHOTO else sec
+    side = portrait() or globe()
+    sec = section(0, body, id_="start", cls=" stop-intro" + (" has-side" if side else ""))
+    return sec.replace("\n</div>\n</section>", "\n</div>\n" + side + "\n</section>", 1) if side else sec
 
 
 def journey() -> str:
@@ -126,6 +143,8 @@ def page() -> str:
     stops += [project(len(stops) + i, p, i == 0) for i, p in enumerate(c.PROJECTS)]
     stops += [numbers(len(stops)), skills(len(stops) + 1), contact(len(stops) + 2)]
     main = "\n\n".join(stops)
+    globe_scripts = ('<script src="assets/globe-data.js"></script>\n<script src="assets/globe.js"></script>\n'
+                     if c.GLOBE and not c.PHOTO else "")
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -161,7 +180,7 @@ def page() -> str:
 {main}
 </main>
 
-<script src="assets/scene.js"></script>
+{globe_scripts}<script src="assets/scene.js"></script>
 </body>
 </html>
 """
