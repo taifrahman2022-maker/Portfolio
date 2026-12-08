@@ -2,7 +2,7 @@
 
 Python writes the page from content.py; the 3D night scene stays in JavaScript
 (assets/scene.js), because browsers only run JavaScript.
-Render builds and hosts it as a static site (see README.md).
+GitHub Pages builds and hosts it (.github/workflows/pages.yml).
 
     python site/build.py              # writes the finished site to _site/
     python site/build.py --out docs   # or to another folder
@@ -77,7 +77,7 @@ def project(stop: int, p: dict, first: bool) -> str:
     title_id = f'{p["id"]}-title'
     facts = "\n".join(f"<li>{esc(f)}</li>" for f in p["facts"])
     tags = "".join(f"<li>{esc(t)}</li>" for t in p["stack"])
-    # The repos are private, so a code link is only shown if content.py gives one.
+    # A code link is shown only if content.py gives one.
     code = f'\n<a class="btn btn-ghost" href="{esc(p["code"])}">Read the code</a>' if p.get("code") else ""
     body = f"""<h2 id="{title_id}">{rich(p["title"])}</h2>
 <p>{esc(p["text"])}</p>
