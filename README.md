@@ -2,14 +2,14 @@
 
 AI and Computer Engineering student at Tongmyong University in Busan, originally from Cumilla, Bangladesh.
 
-**Portfolio site:** hosted on Render as a static site (see below).
+**Portfolio site:** https://taifrahman2022-maker.github.io/Portfolio/
 
 ## Projects
 
 - **Friends And Family Funding**: a private web app that runs a family savings group: monthly dues, payments recorded by an accountant, an edit-proof ledger, investment voting, documents, Bangla and English.
-  [Live app](https://faff-web.onrender.com)
+  [Live app](https://faff-web.onrender.com) · [Code](https://github.com/taifrahman2022-maker/Friends-And-Family-Funding)
 - **INNOVEXA Smart Campus**: a team capstone for reporting campus maintenance issues, with text and image classification and department routing.
-  [Live app](https://team-innovexa.onrender.com)
+  [Live app](https://team-innovexa.onrender.com) · [Code](innovexa/)
 
 ## Change the portfolio
 
@@ -18,16 +18,7 @@ python site/build.py          # builds the site into _site/
 python -m http.server -d _site  # preview at http://localhost:8000
 ```
 
-## Hosting on Render
-
-The repo is private, so the site is hosted on Render (free static sites never sleep).
-In Render: **New → Static Site**, pick this repo, then set:
-
-- **Branch:** `main`
-- **Build command:** `python3 site/build.py --out _site`
-- **Publish directory:** `_site`
-
-Every push to `main` rebuilds and publishes the site.
+Pushing to `main` rebuilds and publishes the site on GitHub Pages (`.github/workflows/pages.yml`).
 
 ## What's in this repo
 

@@ -9,11 +9,10 @@ waiting at each stop, so keep seven stops in this order.
 NAME = "Md Taif Rahman Pranto"
 EMAIL = "taifrahman2022@gmail.com"
 LINKEDIN = "https://www.linkedin.com/in/taif-rahman-751898335"
-# Leave empty while all repos are private (the profile would look empty).
-GITHUB = ""
+GITHUB = "https://github.com/taifrahman2022-maker"
 
 # Your cut-out photo in site/assets/ (transparent background). Set to "" to hide it.
-PHOTO = "assets/taif.webp"
+PHOTO = ""
 
 TITLE = f"{NAME} | AI and Computer Engineering student"
 DESCRIPTION = (
@@ -52,6 +51,7 @@ PROJECTS = [
         ],
         "stack": ["Python", "Flask", "PostgreSQL", "React", "Tailwind", "Render"],
         "live": "https://faff-web.onrender.com",
+        "code": "https://github.com/taifrahman2022-maker/Friends-And-Family-Funding",
     },
     {
         "id": "innovexa",
@@ -68,6 +68,7 @@ PROJECTS = [
         ],
         "stack": ["Python", "FastAPI", "PostgreSQL", "React", "Hugging Face", "Render"],
         "live": "https://team-innovexa.onrender.com",
+        "code": "https://github.com/taifrahman2022-maker/Portfolio/tree/main/innovexa",
     },
 ]
 
