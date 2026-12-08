@@ -11,11 +11,22 @@ AI and Computer Engineering student at Tongmyong University in Busan, originally
 - **INNOVEXA Smart Campus**: a team capstone for reporting campus maintenance issues, with text and image classification and department routing.
   [Live app](https://team-innovexa.onrender.com) · [Code](innovexa/)
 
+## Change the portfolio
+
+```bash
+python site/build.py          # builds the site into _site/
+python -m http.server -d _site  # preview at http://localhost:8000
+```
+
+Pushing to `main` rebuilds and publishes it automatically (`.github/workflows/pages.yml`).
+
 ## What's in this repo
 
 | Path | Contents |
 |---|---|
-| `index.html`, `assets/` | The portfolio page, published to GitHub Pages by `.github/workflows/pages.yml` |
+| `site/content.py` | Everything the portfolio says: edit this to change the site |
+| `site/build.py` | Python builder: turns `content.py` into the page (standard library only) |
+| `site/assets/` | `scene.js` (the 3D night journey, in JavaScript), `style.css`, favicon |
 | `innovexa/` | The INNOVEXA Smart Campus project (backend, frontend, docs, database) |
 | `render.yaml` | Render deployment for INNOVEXA |
 

@@ -1,0 +1,183 @@
+"""Build the portfolio site.
+
+Python writes the page from content.py; the 3D night scene stays in JavaScript
+(assets/scene.js), because browsers only run JavaScript.
+
+    python site/build.py              # writes the finished site to _site/
+    python site/build.py --out docs   # or to another folder
+
+Uses only the Python standard library.
+"""
+from __future__ import annotations
+
+import argparse
+import html
+import re
+import shutil
+from pathlib import Path
+
+import content as c
+
+HERE = Path(__file__).resolve().parent
+
+
+def esc(text: str) -> str:
+    return html.escape(text, quote=True)
+
+
+def rich(text: str) -> str:
+    """Escape text, then turn *word* into the glowing italic <em>."""
+    return re.sub(r"\*(.+?)\*", r"<em>\1</em>", esc(text))
+
+
+def plain(text: str) -> str:
+    return text.replace("*", "")
+
+
+def slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", plain(text).lower()).strip("-")
+
+
+def section(stop: int, body: str, *, id_: str | None = None, label: str | None = None, cls: str = "") -> str:
+    attrs = f' id="{id_}"' if id_ else ""
+    attrs += f' aria-labelledby="{label}"' if label else ""
+    return f'<section class="stop{cls}" data-stop="{stop}"{attrs}>\n<div class="panel">\n{body}\n</div>\n</section>'
+
+
+def intro() -> str:
+    body = f"""<p class="name">{esc(c.NAME)}</p>
+<h1>{rich(c.INTRO["headline"])}</h1>
+<p class="sub">{esc(c.INTRO["sub"])}</p>
+<p class="hint" aria-hidden="true"><span class="hint-line"></span>Scroll to travel</p>"""
+    return section(0, body, id_="start", cls=" stop-intro")
+
+
+def journey() -> str:
+    j = c.JOURNEY
+    body = f"""<p class="year" aria-hidden="true">{esc(j["year"])}</p>
+<h2 id="journey-title">{rich(j["title"])}</h2>
+<p>{esc(j["text"])}</p>"""
+    return section(1, body, label="journey-title")
+
+
+def project(stop: int, p: dict, first: bool) -> str:
+    title_id = f'{p["id"]}-title'
+    facts = "\n".join(f"<li>{esc(f)}</li>" for f in p["facts"])
+    tags = "".join(f"<li>{esc(t)}</li>" for t in p["stack"])
+    body = f"""<h2 id="{title_id}">{rich(p["title"])}</h2>
+<p>{esc(p["text"])}</p>
+<ul class="facts">
+{facts}
+</ul>
+<ul class="tags" aria-label="Built with">{tags}</ul>
+<p class="links">
+<a class="btn" href="{esc(p["live"])}">Open the live app</a>
+<a class="btn btn-ghost" href="{esc(p["code"])}">Read the code</a>
+</p>"""
+    return section(stop, body, id_="work" if first else None, label=title_id)
+
+
+def numbers(stop: int) -> str:
+    items = "\n".join(f"<div><dt>{esc(n)}</dt><dd>{esc(d)}</dd></div>" for n, d in c.NUMBERS["items"])
+    body = f"""<h2 id="numbers-title">{rich(c.NUMBERS["title"])}</h2>
+<dl class="numbers">
+{items}
+</dl>"""
+    return section(stop, body, label="numbers-title").replace('class="panel"', 'class="panel panel-wide"', 1)
+
+
+def skills(stop: int) -> str:
+    items = "\n".join(f"<div><dt>{esc(k)}</dt><dd>{esc(v)}</dd></div>" for k, v in c.SKILLS["items"])
+    body = f"""<h2 id="skills-title">{rich(c.SKILLS["title"])}</h2>
+<dl class="skills">
+{items}
+</dl>"""
+    return section(stop, body, id_="skills", label="skills-title")
+
+
+def contact(stop: int) -> str:
+    body = f"""<h2 id="contact-title">{rich(c.CONTACT["title"])}</h2>
+<p>{esc(c.CONTACT["text"])}</p>
+<p class="email"><a href="mailto:{esc(c.EMAIL)}">{esc(c.EMAIL)}</a></p>
+<p class="links">
+<a class="btn btn-ghost" href="{esc(c.LINKEDIN)}">LinkedIn</a>
+<a class="btn btn-ghost" href="{esc(c.GITHUB)}">GitHub</a>
+</p>
+<p class="foot">{esc(c.NAME)}, Busan</p>"""
+    return section(stop, body, id_="contact", label="contact-title", cls=" stop-end")
+
+
+def page() -> str:
+    stops = [intro(), journey()]
+    stops += [project(len(stops) + i, p, i == 0) for i, p in enumerate(c.PROJECTS)]
+    stops += [numbers(len(stops)), skills(len(stops) + 1), contact(len(stops) + 2)]
+    main = "\n\n".join(stops)
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{esc(c.TITLE)}</title>
+<meta name="description" content="{esc(c.DESCRIPTION)}">
+<meta property="og:title" content="{esc(c.NAME)}">
+<meta property="og:description" content="{esc(plain(c.INTRO["sub"]))}">
+<meta name="theme-color" content="#05080d">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Manrope:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<canvas id="scene" aria-hidden="true"></canvas>
+<div class="vignette" aria-hidden="true"></div>
+<a class="skip" href="#work">Skip to projects</a>
+
+<header class="top">
+<a class="mark" href="#start" aria-label="Back to the start">{esc(c.NAME.split()[1][0])}<span>.</span></a>
+<nav aria-label="Sections">
+<a href="#work">Work</a>
+<a href="#skills">Skills</a>
+<a href="#contact">Contact</a>
+</nav>
+<div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+</header>
+
+<main>
+{main}
+</main>
+
+<script src="assets/scene.js"></script>
+</body>
+</html>
+"""
+
+
+def check(doc: str) -> None:
+    """Catch mistakes in content.py before they go live."""
+    count = doc.count('class="stop')
+    if count != 7:
+        raise SystemExit(f"The 3D scene expects 7 stops, but content.py makes {count}. Keep two projects.")
+    for anchor in re.findall(r'href="#([\w-]+)"', doc):
+        if f'id="{anchor}"' not in doc:
+            raise SystemExit(f'Link to #{anchor} has nothing to jump to.')
+    if doc.count("*"):
+        raise SystemExit("An *asterisk* was left unmatched in content.py.")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--out", default=str(HERE.parent / "_site"), help="folder to write the site to")
+    out = Path(parser.parse_args().out)
+    doc = page()
+    check(doc)
+    if out.exists():
+        shutil.rmtree(out)
+    shutil.copytree(HERE / "assets", out / "assets")
+    (out / "index.html").write_text(doc, encoding="utf-8")
+    (out / ".nojekyll").touch()
+    print(f"Built {out / 'index.html'} ({len(doc):,} characters)")
+
+
+if __name__ == "__main__":
+    main()
