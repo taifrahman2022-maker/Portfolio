@@ -65,9 +65,11 @@ def big_name() -> str:
 def globe() -> str:
     if not c.GLOBE:
         return ""
-    g = c.GLOBE
-    return f"""<figure class="globe" role="button" tabindex="0" data-place="{esc(g["place"])}" data-lat="{g["lat"]}" data-lon="{g["lon"]}"
- aria-label="Globe spinning to {esc(g["place"])}, where I grew up. Press to spin it again.">
+    a, b = c.GLOBE["from"], c.GLOBE["to"]
+    return f"""<figure class="globe" role="button" tabindex="0"
+ data-from="{esc(a["place"])}" data-from-lat="{a["lat"]}" data-from-lon="{a["lon"]}"
+ data-to="{esc(b["place"])}" data-to-lat="{b["lat"]}" data-to-lon="{b["lon"]}" data-to-note="{esc(b.get("note", ""))}"
+ aria-label="Globe zooming to {esc(a["place"])}, where I grew up, then flying to {esc(b["place"])}. Press to play it again.">
 <canvas></canvas>
 </figure>"""
 
