@@ -11,8 +11,11 @@ EMAIL = "taifrahman2022@gmail.com"
 LINKEDIN = "https://www.linkedin.com/in/taif-rahman-751898335"
 GITHUB = "https://github.com/taifrahman2022-maker"
 
-# The opening globe spins and zooms to this place. Set GLOBE = None to turn it off.
-GLOBE = {"place": "Cumilla", "lat": 23.46, "lon": 91.18}
+# The opening globe zooms to "from", then flies to "to". Set GLOBE = None to turn it off.
+GLOBE = {
+    "from": {"place": "Cumilla", "lat": 23.46, "lon": 91.18},
+    "to": {"place": "Busan", "lat": 35.18, "lon": 129.08, "note": "home since 2024"},
+}
 
 # Your cut-out photo in site/assets/ (transparent background). Set to "" to hide it.
 PHOTO = ""
