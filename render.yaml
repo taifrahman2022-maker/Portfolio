@@ -1,9 +1,11 @@
+# INNOVEXA Smart Campus deployment. The project lives in innovexa/; the portfolio site at the
+# top of this repo is published separately on GitHub Pages.
 services:
   - type: web
     name: innovexa-api
     runtime: python
     plan: free
-    rootDir: backend
+    rootDir: innovexa/backend
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
@@ -18,7 +20,7 @@ services:
   - type: web
     name: innovexa-frontend
     runtime: static
-    rootDir: frontend
+    rootDir: innovexa/frontend
     buildCommand: npm install && npm run build
     staticPublishPath: dist
     envVars:

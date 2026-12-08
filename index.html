@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Md Taif Rahman Pranto | AI and Computer Engineering student</title>
+  <meta name="description" content="Md Taif Rahman Pranto, AI and Computer Engineering student at Tongmyong University in Busan. Projects, skills and contact.">
+  <meta property="og:title" content="Md Taif Rahman Pranto">
+  <meta property="og:description" content="AI and Computer Engineering student at Tongmyong University, Busan. I build web apps that people actually use.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <a class="skip" href="#projects">Skip to projects</a>
+
+  <header class="top wrap">
+    <a class="mark" href="#top" aria-label="Back to top">TRP</a>
+    <nav aria-label="Sections">
+      <a href="#projects">Projects</a>
+      <a href="#about">About</a>
+      <a href="#contact">Contact</a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="hero wrap" aria-labelledby="name">
+      <div class="hero-text">
+        <h1 id="name">Md Taif Rahman Pranto</h1>
+        <p class="lede">AI and Computer Engineering student at Tongmyong University in Busan. I build web apps that real people use, from a savings platform for my family group to a campus maintenance system with AI triage.</p>
+        <p class="hero-links">
+          <a class="btn" href="#projects">See my projects</a>
+          <a class="btn btn-quiet" href="mailto:taifrahman2022@gmail.com">Email me</a>
+        </p>
+      </div>
+
+      <figure class="route" aria-label="From Cumilla, Bangladesh to Busan, South Korea in 2024">
+        <svg viewBox="0 0 420 300" role="img" aria-hidden="true">
+          <g class="grid">
+            <line x1="0" y1="72" x2="420" y2="72" />
+            <line x1="0" y1="232" x2="420" y2="232" />
+          </g>
+          <text class="lat" x="0" y="64">35°N</text>
+          <text class="lat" x="0" y="224">23°N</text>
+          <path class="trail" d="M70 232 C 140 120, 260 40, 360 72" />
+          <circle class="dot dot-from" cx="70" cy="232" r="7" />
+          <circle class="dot dot-to" cx="360" cy="72" r="9" />
+          <text class="place" x="70" y="266" text-anchor="middle">Cumilla</text>
+          <text class="place" x="360" y="112" text-anchor="middle">Busan</text>
+        </svg>
+        <figcaption>Grew up in Cumilla, Bangladesh. Studying in Busan since 2024.</figcaption>
+      </figure>
+    </section>
+
+    <section id="projects" class="wrap projects" aria-labelledby="projects-title">
+      <h2 id="projects-title">Projects</h2>
+
+      <article class="project">
+        <div class="project-head">
+          <h3>Friends And Family Funding</h3>
+          <p>A private web app that runs a family savings group in Bangladesh. Members pay a monthly share in taka, one accountant records every payment, and the group votes together on where to invest.</p>
+          <p class="links">
+            <a href="https://faff-web.onrender.com">Live app</a>
+            <a href="https://github.com/taifrahman2022-maker/Friends-And-Family-Funding">Source code</a>
+          </p>
+        </div>
+        <div class="project-body">
+          <h4>What it does</h4>
+          <ul>
+            <li>Tracks monthly dues, booster months, late payments and advance credit for every member</li>
+            <li>Keeps a ledger that can't be edited; mistakes are fixed with a visible reversal</li>
+            <li>Lets members vote on investment proposals and follow returns</li>
+            <li>Stores receipts and documents in member folders with a photo gallery</li>
+            <li>Works in Bangla and English, with a dark theme and yearly reports</li>
+          </ul>
+          <p class="stack"><span>Built with</span> Python, Flask, PostgreSQL, React, Tailwind CSS, Chart.js, GitHub Actions, Render</p>
+        </div>
+      </article>
+
+      <article class="project">
+        <div class="project-head">
+          <h3>INNOVEXA Smart Campus</h3>
+          <p>A team capstone project for reporting maintenance problems around Tongmyong University. Students describe an issue or attach a photo, and the system suggests a category, sends it to the right department and lets staff track the fix.</p>
+          <p class="links">
+            <a href="https://team-innovexa.onrender.com">Live app</a>
+            <a href="https://github.com/taifrahman2022-maker/Portfolio/tree/main/innovexa">Source code</a>
+          </p>
+        </div>
+        <div class="project-body">
+          <h4>What it does</h4>
+          <ul>
+            <li>Classifies report text with a Naive Bayes model built from scratch and trained on campus repair examples</li>
+            <li>Suggests a category from photos using a CLIP image model on Hugging Face</li>
+            <li>Scores safety risk with a transparent checklist and routes reports by department</li>
+            <li>Gives students a private tracking code and staff a task dashboard</li>
+          </ul>
+          <p class="stack"><span>Built with</span> Python, FastAPI, SQLAlchemy, PostgreSQL, React, Vite, Hugging Face, Render</p>
+        </div>
+      </article>
+    </section>
+
+    <section id="about" class="wrap about" aria-labelledby="about-title">
+      <h2 id="about-title">About me</h2>
+      <div class="about-grid">
+        <div class="about-text">
+          <p>I'm from Cumilla, Bangladesh, and moved to Busan in 2024 to study AI and Computer Engineering at Tongmyong University.</p>
+          <p>I like projects that solve a problem for people I know. My family's savings group was tracking money by hand, so I built them a platform with a clear record of every taka. On campus, I worked with my team on a system that gets maintenance problems to the right staff faster.</p>
+        </div>
+        <dl class="skills">
+          <div>
+            <dt>Programming</dt>
+            <dd>Python, JavaScript, SQL</dd>
+          </div>
+          <div>
+            <dt>Web development</dt>
+            <dd>React, Flask, FastAPI, Tailwind CSS, REST APIs</dd>
+          </div>
+          <div>
+            <dt>AI and data</dt>
+            <dd>Text classification, image models with Hugging Face, PostgreSQL</dd>
+          </div>
+          <div>
+            <dt>Shipping</dt>
+            <dd>Git and GitHub, automated testing, deploying on Render</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <section id="contact" class="wrap contact" aria-labelledby="contact-title">
+      <h2 id="contact-title">Let's talk</h2>
+      <p>I'm open to internships, projects and study collaborations.</p>
+      <ul class="contact-list">
+        <li><a href="mailto:taifrahman2022@gmail.com">taifrahman2022@gmail.com</a></li>
+        <li><a href="https://www.linkedin.com/in/taif-rahman-751898335">LinkedIn</a></li>
+        <li><a href="https://github.com/taifrahman2022-maker">GitHub</a></li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="wrap foot">
+    <p>Md Taif Rahman Pranto, Busan</p>
+  </footer>
+</body>
+</html>

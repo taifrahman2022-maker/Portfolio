@@ -2,13 +2,13 @@ name: Backend checks
 on:
   push:
     paths:
-      - 'backend/**'
-      - 'frontend/**'
+      - 'innovexa/backend/**'
+      - 'innovexa/frontend/**'
       - '.github/workflows/backend-checks.yml'
   pull_request:
     paths:
-      - 'backend/**'
-      - 'frontend/**'
+      - 'innovexa/backend/**'
+      - 'innovexa/frontend/**'
       - '.github/workflows/backend-checks.yml'
   workflow_dispatch:
 
@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: backend
+        working-directory: innovexa/backend
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
@@ -38,7 +38,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: frontend
+        working-directory: innovexa/frontend
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
