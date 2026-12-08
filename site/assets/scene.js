@@ -157,7 +157,7 @@
     }
   }
 
-  const hasPortrait = !!document.querySelector('.portrait')
+  const hasPortrait = !!document.querySelector('.portrait, .globe')
   function ring(z0, t) {
     // Stop 0: a halo moon rising over the water. With a portrait, the page draws the ring
     // around the photo instead, so the scene only adds its reflection and drifting lights.
