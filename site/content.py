@@ -12,6 +12,9 @@ LINKEDIN = "https://www.linkedin.com/in/taif-rahman-751898335"
 # Leave empty while all repos are private (the profile would look empty).
 GITHUB = ""
 
+# Your cut-out photo in site/assets/ (transparent background). Set to "" to hide it.
+PHOTO = "assets/taif.webp"
+
 TITLE = f"{NAME} | AI and Computer Engineering student"
 DESCRIPTION = (
     f"{NAME}, AI and Computer Engineering student at Tongmyong University in Busan. "
