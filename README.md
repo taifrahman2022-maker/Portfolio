@@ -2,7 +2,11 @@
 
 AI and Computer Engineering student at Tongmyong University in Busan, originally from Cumilla, Bangladesh.
 
-**Portfolio site:** https://taifrahman2022-maker.github.io/Portfolio/
+## 🌐 Visit my portfolio
+
+**[Open my live portfolio website](https://taifrahman2022-maker.github.io/Portfolio/)**
+
+You can share this public link with anyone: `https://taifrahman2022-maker.github.io/Portfolio/`
 
 ## Projects
 
