@@ -27,7 +27,7 @@ EDUCATION = {
     "status": "3rd year",
     "graduation": "September 2028",
 }
-LANGUAGES = "Bangla (native), English"
+LANGUAGES = "Bangla (native), English, Korean (basic, level 2: I can read and understand everyday Korean)"
 SITE_URL = "https://taifrahman2022-maker.github.io/Portfolio/"
 CV_FILE = "assets/Taif-Rahman-Pranto-CV.pdf"
 
@@ -120,6 +120,7 @@ SKILLS = {
         ("Web", "React, Flask, FastAPI, Tailwind CSS, REST APIs"),
         ("AI and data", "Text classification, image models with Hugging Face, PostgreSQL"),
         ("Shipping", "Git and GitHub, automated tests, deploying on Render"),
+        ("Languages", "Bangla (native), English, Korean (basic: I read and understand everyday Korean)"),
     ],
 }
 

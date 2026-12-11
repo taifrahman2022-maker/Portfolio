@@ -66,6 +66,8 @@ def build_cv(path: Path) -> None:
         story.append(Paragraph(f"<font color='#4a5a66'>Built with: {', '.join(p['stack'])}</font>", BODY))
     story.append(Paragraph("Skills", HEAD))
     for k, v in c.SKILLS["items"]:
+        if k == "Languages":
+            continue
         story.append(Paragraph(f"<b>{k}:</b> {v}", BODY))
     story.append(Paragraph("Languages", HEAD))
     story.append(Paragraph(c.LANGUAGES, BODY))
