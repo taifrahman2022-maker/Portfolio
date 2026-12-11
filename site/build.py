@@ -172,6 +172,7 @@ def page() -> str:
 
 <header class="top">
 <a class="mark" href="#start" aria-label="Back to the start">{esc(c.NAME.split()[1][0])}<span>.</span></a>
+<p class="busan-clock" id="busan-clock" title="The sky on this page follows the real time in Busan"><span class="clock-dot" aria-hidden="true"></span><span class="clock-time"></span><span class="clock-phase"></span></p>
 <nav aria-label="Sections">
 <a href="#work">Work</a>
 <a href="#skills">Skills</a>
@@ -184,6 +185,7 @@ def page() -> str:
 {main}
 </main>
 
+<script src="assets/sky.js"></script>
 {globe_scripts}<script src="assets/scene.js"></script>
 </body>
 </html>
