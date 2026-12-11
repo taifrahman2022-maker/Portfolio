@@ -121,17 +121,53 @@
   }
 
   // --- scene pieces -------------------------------------------------------------
+  // Sky colours, stars, sun and moon follow the real time in Busan (see sky.js).
+  const NIGHT = { top: '#04070c', mid: '#0b1522', hor: '#101d2c', mist: [150, 180, 215], stars: 1, night: 1, lamps: 1, el: -40, az: 0, moon: { el: 40, az: 180 } }
+  const skyNow = () => (window.BusanSky && window.BusanSky.get()) || NIGHT
+  const skyX = (az) => W * (0.08 + 0.84 * clamp((az - 70) / 220, 0, 1))
+  const skyY = (el) => HOR - clamp(el / 55, -0.1, 1) * HOR * 0.85
+
   function sky(t) {
+    const S = skyNow()
     const g = ctx.createLinearGradient(0, 0, 0, H)
-    g.addColorStop(0, '#04070c'); g.addColorStop(HOR / H * 0.9, '#0b1522'); g.addColorStop(HOR / H, '#101d2c'); g.addColorStop(1, '#03060a')
+    const water = S.night > 0.5 ? '#03060a' : '#081a2a'
+    g.addColorStop(0, S.top); g.addColorStop(HOR / H * 0.9, S.mid); g.addColorStop(HOR / H, S.hor); g.addColorStop(1, water)
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H)
-    const drift = (cam.z - VIEW) * 0.6
-    for (const s of stars) {
-      const x = ((s.u * W * 1.3 - drift) % (W * 1.3) + W * 1.3) % (W * 1.3) - W * 0.15
-      const y = s.v * HOR * 0.92
-      const tw = reduce ? 0.8 : 0.55 + 0.45 * Math.sin(t * 1.3 + s.p)
-      ctx.fillStyle = `rgba(220,232,255,${0.65 * tw * (1 - s.v * 0.6)})`
-      ctx.fillRect(x, y, s.s, s.s)
+
+    if (S.stars > 0.02) {
+      const drift = (cam.z - VIEW) * 0.6
+      for (const s of stars) {
+        const x = ((s.u * W * 1.3 - drift) % (W * 1.3) + W * 1.3) % (W * 1.3) - W * 0.15
+        const y = s.v * HOR * 0.92
+        const tw = reduce ? 0.8 : 0.55 + 0.45 * Math.sin(t * 1.3 + s.p)
+        ctx.fillStyle = `rgba(220,232,255,${0.65 * tw * (1 - s.v * 0.6) * S.stars})`
+        ctx.fillRect(x, y, s.s, s.s)
+      }
+    }
+
+    // the sun, warmer and bigger near the horizon
+    if (S.el > -4) {
+      const x = skyX(S.az), y = skyY(S.el), low = clamp(1 - S.el / 20, 0, 1)
+      const r = Math.min(W, H) * (0.035 + low * 0.015)
+      const col = low > 0.5 ? '255,170,90' : '255,236,190'
+      const halo = ctx.createRadialGradient(x, y, 0, x, y, r * 9)
+      halo.addColorStop(0, `rgba(${col},.55)`); halo.addColorStop(0.25, `rgba(${col},.18)`); halo.addColorStop(1, `rgba(${col},0)`)
+      ctx.fillStyle = halo; ctx.fillRect(x - r * 9, y - r * 9, r * 18, r * 18)
+      ctx.fillStyle = `rgba(255,${low > 0.5 ? 214 : 248},${low > 0.5 ? 160 : 225},.95)`
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill()
+    }
+    // the moon at night
+    if (S.night > 0.2 && S.moon.el > 2) {
+      const x = skyX(S.moon.az), y = skyY(S.moon.el), r = Math.min(W, H) * 0.028
+      const halo = ctx.createRadialGradient(x, y, 0, x, y, r * 6)
+      halo.addColorStop(0, `rgba(220,232,255,${0.3 * S.night})`); halo.addColorStop(1, 'rgba(220,232,255,0)')
+      ctx.fillStyle = halo; ctx.fillRect(x - r * 6, y - r * 6, r * 12, r * 12)
+      ctx.fillStyle = `rgba(232,238,250,${0.92 * S.night})`
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill()
+      ctx.fillStyle = S.mid // a soft crescent shadow
+      ctx.globalAlpha = 0.85
+      ctx.beginPath(); ctx.arc(x + r * 0.45, y - r * 0.15, r * 0.92, 0, Math.PI * 2); ctx.fill()
+      ctx.globalAlpha = 1
     }
   }
 
@@ -142,18 +178,20 @@
     for (let z = start; z > zFar; z -= 5) line([-70, 0, z], [70, 0, z], COLORS.harbour, 0.1, 1, false)
     // mist lying on the water at the horizon
     const m = ctx.createLinearGradient(0, HOR - 40, 0, HOR + 90)
-    m.addColorStop(0, 'rgba(150,180,215,0)'); m.addColorStop(0.35, 'rgba(150,180,215,.12)'); m.addColorStop(1, 'rgba(150,180,215,0)')
+    const [mr, mg, mb] = skyNow().mist
+    m.addColorStop(0, `rgba(${mr},${mg},${mb},0)`); m.addColorStop(0.35, `rgba(${mr},${mg},${mb},.14)`); m.addColorStop(1, `rgba(${mr},${mg},${mb},0)`)
     ctx.fillStyle = m; ctx.fillRect(0, HOR - 40, W, 130)
   }
 
   function posts_() {
+    const dim = skyNow().lamps
     for (const p of posts) {
       if (p.z > cam.z) continue
       const col = routeColor(p.z)
       line([p.x, 0, p.z], [p.x, p.h, p.z], col, 0.55, 1.2)
       line([p.x, 0, p.z], [p.x, -p.h * 0.6, p.z], col, 0.12, 1, false) // reflection
       const name = col[0] > 200 ? 'lamp' : col[1] > 200 && col[2] < 200 ? 'paddy' : 'harbour'
-      glow(p.x, p.h, p.z, 1.6, name, 0.9)
+      glow(p.x, p.h, p.z, 1.6, name, 0.9 * dim)
     }
   }
 

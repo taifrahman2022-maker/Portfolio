@@ -44,6 +44,18 @@ a { color: inherit; }
 }
 .mark { font: 400 2rem/1 var(--serif); text-decoration: none; }
 .mark span { color: var(--lamp); }
+.busan-clock {
+  margin: 0 auto 0 1.5rem; display: flex; align-items: center; gap: .55rem;
+  font-size: .8rem; color: var(--dim); padding: .35rem .8rem; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .14); background: rgba(5, 8, 13, .35); backdrop-filter: blur(6px);
+}
+.busan-clock:empty, .busan-clock .clock-time:empty { display: none; }
+.clock-phase { text-transform: capitalize; color: var(--text); }
+.clock-dot { width: .5rem; height: .5rem; border-radius: 50%; background: #dfe8f5; box-shadow: 0 0 8px #dfe8f5; }
+.busan-clock[data-phase="dawn"] .clock-dot,
+.busan-clock[data-phase="sunset"] .clock-dot { background: #f2a25c; box-shadow: 0 0 10px #f2a25c; }
+.busan-clock[data-phase="morning"] .clock-dot,
+.busan-clock[data-phase="afternoon"] .clock-dot { background: var(--lamp); box-shadow: 0 0 10px var(--lamp); }
 .top nav { display: flex; gap: clamp(1rem, 3vw, 2.25rem); font-size: .9rem; }
 .top nav a { text-decoration: none; color: var(--dim); transition: color .2s; }
 .top nav a:hover { color: var(--text); }
@@ -184,6 +196,8 @@ h1 em, h2 em {
 }
 
 @media (max-width: 760px) {
+  .busan-clock { margin-left: .75rem; padding: .3rem .6rem; font-size: .72rem; }
+  .busan-clock .clock-phase { display: none; }
   .has-side { flex-direction: column-reverse; align-items: flex-start; justify-content: center; gap: 1rem; }
   .globe { --s: min(78vw, 22rem); align-self: center; }
   .portrait { --s: 11rem; margin: 0; }
