@@ -13,6 +13,20 @@
     entries.forEach((e) => { if (e.isIntersecting) e.target.classList.add('here') })
   }, { threshold: 0.25 })
   stops.forEach((s) => seen.observe(s))
+  // On iPhone/iPad, open the Gmail app directly when it's installed; otherwise the
+  // normal Gmail link (web) takes over after a moment.
+  const mail = document.querySelector('.email a[data-email]')
+  if (mail && /iPhone|iPad|iPod/.test(navigator.userAgent)) {
+    mail.addEventListener('click', (e) => {
+      e.preventDefault()
+      const web = mail.href
+      const timer = setTimeout(() => { window.location.href = web }, 900)
+      window.addEventListener('pagehide', () => clearTimeout(timer), { once: true })
+      document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(timer) }, { once: true })
+      window.location.href = 'googlegmail:///co?to=' + encodeURIComponent(mail.dataset.email)
+    })
+  }
+
   if (!ctx) { stops.forEach((s) => s.classList.add('here')); return }
 
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches

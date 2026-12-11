@@ -130,11 +130,17 @@ def skills(stop: int) -> str:
     return section(stop, body, id_="skills", label="skills-title")
 
 
+def gmail_url() -> str:
+    """A Gmail 'new message' link: opens the Gmail app on phones that have it, Gmail on the web otherwise."""
+    return "https://mail.google.com/mail/?view=cm&fs=1&to=" + c.EMAIL
+
+
 def contact(stop: int) -> str:
     github = f'\n<a class="btn btn-ghost" href="{esc(c.GITHUB)}">GitHub</a>' if c.GITHUB else ""
     body = f"""<h2 id="contact-title">{rich(c.CONTACT["title"])}</h2>
 <p>{esc(c.CONTACT["text"])}</p>
-<p class="email"><a href="mailto:{esc(c.EMAIL)}">{esc(c.EMAIL)}</a></p>
+<p class="email"><a href="{esc(gmail_url())}" target="_blank" rel="noopener" data-email="{esc(c.EMAIL)}">{esc(c.EMAIL)}</a></p>
+<p class="email-alt">Opens Gmail. <a href="mailto:{esc(c.EMAIL)}">Use another mail app</a></p>
 <p class="links">
 <a class="btn btn-ghost" href="{esc(c.LINKEDIN)}">LinkedIn</a>{github}
 </p>
