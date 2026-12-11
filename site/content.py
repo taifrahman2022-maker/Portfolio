@@ -20,6 +20,17 @@ GLOBE = {
 # Your cut-out photo in site/assets/ (transparent background). Set to "" to hide it.
 PHOTO = ""
 
+EDUCATION = {
+    "school": "Tongmyong University",
+    "place": "Busan, South Korea",
+    "degree": "Bachelor's in AI and Computer Engineering",
+    "status": "3rd year",
+    "graduation": "September 2028",
+}
+LANGUAGES = "Bangla (native), English"
+SITE_URL = "https://taifrahman2022-maker.github.io/Portfolio/"
+CV_FILE = "assets/Taif-Rahman-Pranto-CV.pdf"
+
 TITLE = f"{NAME} | AI and Computer Engineering student"
 DESCRIPTION = (
     f"{NAME}, AI and Computer Engineering student at Tongmyong University in Busan. "
@@ -28,7 +39,7 @@ DESCRIPTION = (
 
 INTRO = {
     "headline": "I build web apps that real people *use.*",
-    "sub": "AI and Computer Engineering student at Tongmyong University, Busan.",
+    "sub": "3rd-year AI and Computer Engineering student at Tongmyong University, Busan. Graduating September 2028.",
 }
 
 JOURNEY = {
@@ -57,6 +68,15 @@ PROJECTS = [
         ],
         "stack": ["Python", "Flask", "PostgreSQL", "React", "Tailwind", "Render"],
         "live": "https://faff-web.onrender.com",
+        "live_note": "Private to the group; the screenshots show it with made-up data",
+        "gallery": [
+            ("faff/dashboard", "Dashboard: who has paid this month, and how much is left to collect"),
+            ("faff/payment-history", "Payment history: every month as a chart, and each member's year at a glance"),
+            ("faff/yearly-summary", "Yearly summary: every member, every month, with booster months marked"),
+            ("faff/this-month-dark", "This month's collection in the dark theme"),
+            ("faff/bangla-dark", "The whole app also works in Bangla"),
+            ("faff/phone", "Built for phones too"),
+        ],
         "code": "https://github.com/taifrahman2022-maker/Friends-And-Family-Funding",
     },
     {
@@ -67,6 +87,10 @@ PROJECTS = [
             "Students describe an issue or attach a photo; the system suggests a category, sends "
             "it to the right department and lets staff track the fix."
         ),
+        "role": (
+            "My part: I designed and built the database, then built the frontend, "
+            "the staff dashboard and parts of the UI design."
+        ),
         "facts": [
             "Naive Bayes text classifier, written from scratch",
             "Photo category suggestions with a CLIP model on Hugging Face",
@@ -74,6 +98,7 @@ PROJECTS = [
         ],
         "stack": ["Python", "FastAPI", "PostgreSQL", "React", "Hugging Face", "Render"],
         "live": "https://team-innovexa.onrender.com",
+        "live_note": "Free hosting: the app may take up to a minute to wake up",
         "code": "https://github.com/taifrahman2022-maker/Portfolio/tree/main/innovexa",
     },
 ]

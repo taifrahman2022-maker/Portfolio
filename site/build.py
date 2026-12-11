@@ -7,7 +7,7 @@ GitHub Pages builds and hosts it (.github/workflows/pages.yml).
     python site/build.py              # writes the finished site to _site/
     python site/build.py --out docs   # or to another folder
 
-Uses only the Python standard library.
+Uses the Python standard library, plus ReportLab for the CV (pip install reportlab).
 """
 from __future__ import annotations
 
@@ -80,6 +80,7 @@ def intro() -> str:
     body = f"""<h1 class="big-name">{big_name()}</h1>
 <p class="headline">{rich(c.INTRO["headline"])}</p>
 <p class="sub">{esc(c.INTRO["sub"])}</p>
+<p class="links intro-links"><a class="btn" href="#work">See my work</a><a class="btn btn-ghost" href="{esc(c.CV_FILE)}" download>Download my CV</a></p>
 <p class="hint" aria-hidden="true"><span class="hint-line"></span>Scroll to travel</p>"""
     side = portrait() or globe()
     sec = section(0, body, id_="start", cls=" stop-intro" + (" has-side" if side else ""))
@@ -100,15 +101,23 @@ def project(stop: int, p: dict, first: bool) -> str:
     tags = "".join(f"<li>{esc(t)}</li>" for t in p["stack"])
     # A code link is shown only if content.py gives one.
     code = f'\n<a class="btn btn-ghost" href="{esc(p["code"])}">Read the code</a>' if p.get("code") else ""
+    role = f'\n<p class="role">{esc(p["role"])}</p>' if p.get("role") else ""
+    note = f'\n<p class="live-note">{esc(p["live_note"])}</p>' if p.get("live_note") else ""
+    gallery = ""
+    if p.get("gallery"):
+        shots = "\n".join(
+            f'<li><a href="assets/{esc(f)}.webp" data-caption="{esc(cap)}"><img src="assets/{esc(f)}-thumb.webp" alt="{esc(cap)}" loading="lazy"></a></li>'
+            for f, cap in p["gallery"])
+        gallery = f'\n<ul class="shots" aria-label="Screenshots of {esc(plain(p["title"]))}">\n{shots}\n</ul>'
     body = f"""<h2 id="{title_id}">{rich(p["title"])}</h2>
-<p>{esc(p["text"])}</p>
+<p>{esc(p["text"])}</p>{role}
 <ul class="facts">
 {facts}
 </ul>
-<ul class="tags" aria-label="Built with">{tags}</ul>
+<ul class="tags" aria-label="Built with">{tags}</ul>{gallery}
 <p class="links">
 <a class="btn" href="{esc(p["live"])}">Open the live app</a>{code}
-</p>"""
+</p>{note}"""
     return section(stop, body, id_="work" if first else None, label=title_id)
 
 
@@ -142,6 +151,7 @@ def contact(stop: int) -> str:
 <p class="email"><a href="{esc(gmail_url())}" target="_blank" rel="noopener" data-email="{esc(c.EMAIL)}">{esc(c.EMAIL)}</a></p>
 <p class="email-alt">Opens Gmail. <a href="mailto:{esc(c.EMAIL)}">Use another mail app</a></p>
 <p class="links">
+<a class="btn" href="{esc(c.CV_FILE)}" download>Download my CV</a>
 <a class="btn btn-ghost" href="{esc(c.LINKEDIN)}">LinkedIn</a>{github}
 </p>
 <p class="foot">{esc(c.NAME)}, Busan</p>"""
@@ -191,6 +201,10 @@ def page() -> str:
 {main}
 </main>
 
+<dialog class="lightbox" aria-label="Screenshot"><figure><img alt=""><figcaption></figcaption></figure>
+<button class="lb-prev" type="button" aria-label="Previous screenshot">‹</button><button class="lb-next" type="button" aria-label="Next screenshot">›</button>
+<button class="lb-close" type="button" aria-label="Close">×</button></dialog>
+<script src="assets/gallery.js"></script>
 <script src="assets/sky.js"></script>
 {globe_scripts}<script src="assets/scene.js"></script>
 </body>
@@ -203,6 +217,8 @@ def bust_cache(doc: str) -> str:
     instead of mixing a fresh page with an old cached script."""
     def stamp(m: re.Match) -> str:
         path = HERE / m.group(2)
+        if m.group(2) == c.CV_FILE:
+            return m.group(0)
         digest = hashlib.sha1(path.read_bytes()).hexdigest()[:8] if path.exists() else "0"
         return f'{m.group(1)}{m.group(2)}?v={digest}"'
     return re.sub(r'((?:src|href)=")(assets/[^"?]+)"', stamp, doc)
@@ -229,6 +245,8 @@ def main() -> None:
     if out.exists():
         shutil.rmtree(out)
     shutil.copytree(HERE / "assets", out / "assets")
+    from cv import build_cv
+    build_cv(out / c.CV_FILE)
     (out / "index.html").write_text(doc, encoding="utf-8")
     (out / ".nojekyll").touch()
     print(f"Built {out / 'index.html'} ({len(doc):,} characters)")
